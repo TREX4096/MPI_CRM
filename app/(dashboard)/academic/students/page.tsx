@@ -15,6 +15,7 @@ import { CreateLoginDialog } from "@/components/academic/create-login-dialog";
 import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleStudentActive, createStudentLogin } from "./actions";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Students | MPI ERP" };
 
@@ -39,7 +40,12 @@ export default async function StudentsPage() {
             Academic records. Create a login to let a student sign in to the Student Portal.
           </p>
         </div>
-        <CreateStudentDialog programmes={programmes.map((p) => ({ id: p.id, name: p.name }))} />
+        <div className="flex gap-2">
+          {students.length > 0 ? (
+            <DownloadReportLink href="/api/exports/students" label="Export CSV" />
+          ) : null}
+          <CreateStudentDialog programmes={programmes.map((p) => ({ id: p.id, name: p.name }))} />
+        </div>
       </div>
 
       {students.length === 0 ? (

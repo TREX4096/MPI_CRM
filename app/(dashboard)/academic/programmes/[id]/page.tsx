@@ -38,6 +38,7 @@ import {
   approveOutcomeAttainmentResult,
 } from "./po-attainment-actions";
 import type { AttainmentPolicyConfig } from "@/lib/attainment/types";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Programme | MPI ERP" };
 
@@ -365,20 +366,38 @@ export default async function ProgrammeDetailPage({
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">PO / PSO Direct Attainment</h2>
-              {canCalculateAttainment ? (
-                <div className="flex gap-2">
-                  <RunActionButton
-                    label="Calculate PO Attainment"
-                    successMessage="PO attainment calculated."
-                    onRun={calculateProgrammeOutcomeAttainment.bind(null, programme.id)}
+              <div className="flex gap-2">
+                {programme.outcomeFrameworkVersions[0]?.programmeOutcomes.some(
+                  (po) => po.attainmentResults.length > 0,
+                ) ? (
+                  <DownloadReportLink
+                    href={`/api/reports/po-attainment/${programme.id}`}
+                    label="PO Report"
                   />
-                  <RunActionButton
-                    label="Calculate PSO Attainment"
-                    successMessage="PSO attainment calculated."
-                    onRun={calculateProgrammeSpecificOutcomeAttainment.bind(null, programme.id)}
+                ) : null}
+                {programme.outcomeFrameworkVersions[0]?.programmeSpecificOutcomes.some(
+                  (pso) => pso.attainmentResults.length > 0,
+                ) ? (
+                  <DownloadReportLink
+                    href={`/api/reports/pso-attainment/${programme.id}`}
+                    label="PSO Report"
                   />
-                </div>
-              ) : null}
+                ) : null}
+                {canCalculateAttainment ? (
+                  <>
+                    <RunActionButton
+                      label="Calculate PO Attainment"
+                      successMessage="PO attainment calculated."
+                      onRun={calculateProgrammeOutcomeAttainment.bind(null, programme.id)}
+                    />
+                    <RunActionButton
+                      label="Calculate PSO Attainment"
+                      successMessage="PSO attainment calculated."
+                      onRun={calculateProgrammeSpecificOutcomeAttainment.bind(null, programme.id)}
+                    />
+                  </>
+                ) : null}
+              </div>
             </div>
             <p className="-mt-1 text-xs text-muted-foreground">
               PO_j = SUM(CO_i x mapping strength) / SUM(mapping strength) across every calculated

@@ -15,6 +15,7 @@ import { CreateLoginDialog } from "@/components/academic/create-login-dialog";
 import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleFacultyActive, createFacultyLogin } from "./actions";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Faculty | MPI ERP" };
 
@@ -40,7 +41,12 @@ export default async function FacultyPage() {
             Portal.
           </p>
         </div>
-        <CreateFacultyDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
+        <div className="flex gap-2">
+          {faculty.length > 0 ? (
+            <DownloadReportLink href="/api/exports/faculty" label="Export CSV" />
+          ) : null}
+          <CreateFacultyDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
+        </div>
       </div>
 
       {faculty.length === 0 ? (

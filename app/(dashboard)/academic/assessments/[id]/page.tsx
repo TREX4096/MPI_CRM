@@ -14,6 +14,7 @@ import { BackButton } from "@/components/navigation/back-button";
 import { publishAssessment, saveAssessmentMarks } from "./actions";
 import type { AssessmentParticipationStatus } from "@/lib/generated/prisma/enums";
 import { assertCanActOnAssessment } from "@/lib/academic/faculty-scope";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Assessment | MPI ERP" };
 
@@ -172,7 +173,15 @@ export default async function AssessmentDetailPage({
         </TabsContent>
 
         <TabsContent value="marks" className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Marks entry</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Marks entry</h2>
+            {assessment.studentAssessments.length > 0 ? (
+              <DownloadReportLink
+                href={`/api/reports/assessment-marks/${assessment.id}`}
+                label="Marks Report"
+              />
+            ) : null}
+          </div>
           {students.length === 0 ? (
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
               No students enrolled in this offering yet.

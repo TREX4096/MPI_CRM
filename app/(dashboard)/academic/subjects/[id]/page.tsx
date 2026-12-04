@@ -32,6 +32,7 @@ import {
 } from "./outcomes-actions";
 import { calculateCoAttainment, approveCoAttainmentResult } from "./attainment-actions";
 import { assertCanActOnSubject } from "@/lib/academic/faculty-scope";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -282,11 +283,16 @@ export default async function SubjectDetailPage({
           ) : (
             <>
               <div>
-                <h2 className="text-lg font-semibold">CO-PO Mapping</h2>
-                <p className="text-sm text-muted-foreground">
-                  Against {latestFrameworkVersion.versionLabel}. 0 = none, 1 = low, 2 = medium,
-                  3 = high (PLAN.md 11.1).
-                </p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-semibold">CO-PO Mapping</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Against {latestFrameworkVersion.versionLabel}. 0 = none, 1 = low, 2 = medium,
+                      3 = high (PLAN.md 11.1).
+                    </p>
+                  </div>
+                  <DownloadReportLink href={`/api/reports/co-po-mapping/${subject.id}?kind=PO`} />
+                </div>
                 <div className="mt-2">
                   <MappingMatrix
                     rows={subject.courseOutcomes.map((co) => ({ id: co.id, code: co.code }))}
@@ -305,7 +311,10 @@ export default async function SubjectDetailPage({
               </div>
 
               <div>
-                <h2 className="text-lg font-semibold">CO-PSO Mapping</h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold">CO-PSO Mapping</h2>
+                  <DownloadReportLink href={`/api/reports/co-po-mapping/${subject.id}?kind=PSO`} />
+                </div>
                 <div className="mt-2">
                   <MappingMatrix
                     rows={subject.courseOutcomes.map((co) => ({ id: co.id, code: co.code }))}
@@ -329,17 +338,22 @@ export default async function SubjectDetailPage({
         <TabsContent value="attainment" className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">CO Direct Attainment</h2>
-            {canCalculateAttainment ? (
-              <CalculateCoAttainmentForm
-                sessions={[...new Map(subject.offerings.map((o) => [o.session.id, o.session])).values()].map(
-                  (s) => ({ id: s.id, label: s.name }),
-                )}
-                onCalculate={async (sessionId) => {
-                  "use server";
-                  await calculateCoAttainment(subject.id, sessionId);
-                }}
-              />
-            ) : null}
+            <div className="flex items-center gap-2">
+              {subject.courseOutcomes.some((co) => co.coAttainmentResults.length > 0) ? (
+                <DownloadReportLink href={`/api/reports/co-attainment/${subject.id}`} />
+              ) : null}
+              {canCalculateAttainment ? (
+                <CalculateCoAttainmentForm
+                  sessions={[...new Map(subject.offerings.map((o) => [o.session.id, o.session])).values()].map(
+                    (s) => ({ id: s.id, label: s.name }),
+                  )}
+                  onCalculate={async (sessionId) => {
+                    "use server";
+                    await calculateCoAttainment(subject.id, sessionId);
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">
             Only approved course outcomes are calculated. Formula: PLAN.md 14.2 (eligible students

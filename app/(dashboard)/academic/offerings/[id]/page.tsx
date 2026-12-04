@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { BackButton } from "@/components/navigation/back-button";
 import { saveAttendanceMarks } from "./attendance-actions";
 import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Subject Offering | MPI ERP" };
 
@@ -173,14 +174,19 @@ export default async function OfferingDetailPage({
         <TabsContent value="attendance" className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Attendance</h2>
-            {canMarkAttendance ? (
-              <div className="flex gap-2">
-                <CreateAttendanceStatusDialog />
-                {attendanceStatuses.length > 0 ? (
-                  <CreateAttendanceSessionDialog offeringId={offering.id} />
-                ) : null}
-              </div>
-            ) : null}
+            <div className="flex gap-2">
+              {offering.attendanceSessions.length > 0 ? (
+                <DownloadReportLink href={`/api/reports/attendance/${offering.id}`} />
+              ) : null}
+              {canMarkAttendance ? (
+                <>
+                  <CreateAttendanceStatusDialog />
+                  {attendanceStatuses.length > 0 ? (
+                    <CreateAttendanceSessionDialog offeringId={offering.id} />
+                  ) : null}
+                </>
+              ) : null}
+            </div>
           </div>
 
           {attendanceStatuses.length === 0 ? (

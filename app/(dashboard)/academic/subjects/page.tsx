@@ -17,6 +17,7 @@ import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleSubjectActive } from "./actions";
 import { getAssignedSubjectIds } from "@/lib/academic/faculty-scope";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Subjects | MPI ERP" };
 
@@ -59,6 +60,9 @@ export default async function SubjectsPage() {
         </div>
         {canManageSubjects ? (
           <div className="flex gap-2">
+            {subjects.length > 0 ? (
+              <DownloadReportLink href="/api/exports/subjects" label="Export CSV" />
+            ) : null}
             <CreateSubjectTypeDialog />
             <CreateSubjectDialog
               programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}
