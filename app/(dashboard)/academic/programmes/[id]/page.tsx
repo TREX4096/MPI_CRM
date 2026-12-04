@@ -248,7 +248,7 @@ export default async function ProgrammeDetailPage({
                       <ul className="flex flex-col gap-3">
                         {version.programmeOutcomes.map((po) => (
                           <li key={po.id} className="rounded-md border p-3">
-                            <div className="flex items-start justify-between gap-4">
+                            <div className="flex flex-wrap items-start justify-between gap-4">
                               <div>
                                 <p className="text-sm font-medium">{po.code}</p>
                                 <p className="text-sm text-muted-foreground">{po.description}</p>
@@ -284,7 +284,7 @@ export default async function ProgrammeDetailPage({
                       <ul className="flex flex-col gap-3">
                         {version.programmeSpecificOutcomes.map((pso) => (
                           <li key={pso.id} className="rounded-md border p-3">
-                            <div className="flex items-start justify-between gap-4">
+                            <div className="flex flex-wrap items-start justify-between gap-4">
                               <div>
                                 <p className="text-sm font-medium">{pso.code}</p>
                                 <p className="text-sm text-muted-foreground">{pso.description}</p>

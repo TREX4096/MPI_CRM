@@ -237,7 +237,7 @@ export default async function SubjectDetailPage({
             <ul className="flex flex-col gap-3">
               {subject.courseOutcomes.map((co) => (
                 <li key={co.id} className="rounded-md border p-3">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="text-sm font-medium">
                         {co.code}{" "}

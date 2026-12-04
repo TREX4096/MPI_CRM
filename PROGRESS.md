@@ -582,3 +582,66 @@ needed to build Phase 5's attainment engine, PLAN.md's own illustrative
 formulas were used and are labeled "illustrative/default" everywhere they
 appear in the UI and reports, per the project owner's explicit decision
 mid-project.
+
+## UX pass — live click-through with real admin logins, done
+
+With the project owner's saved bootstrap credentials, ran a real
+headless-browser click-through (Playwright, installed temporarily per the
+established pattern) against a production build: every sidebar page as
+Super Admin, every dialog on the Departments page, desktop/tablet/mobile
+viewports, and a spot-check as Academic Admin and OBE Admin. Found and
+fixed three real issues, left the rest alone:
+
+- **Mobile header overflow**: every list/detail page's header row (title
+  + action buttons, the `flex items-start justify-between gap-4` pattern
+  used on 11 pages) overflowed the viewport by a few pixels at 375px wide
+  once more than one action button was present — worst on Subjects, whose
+  header can carry three buttons (Export CSV, Subject Type, Add Subject).
+  Fixed by adding `flex-wrap` to that exact class string everywhere it
+  appears, so the button row drops below the title on narrow screens
+  instead of clipping off the right edge. Zero effect at desktop widths.
+- **Dead "Departments" link for Academic Admin**: the Dashboard's
+  "Academic Management" quick-link card hardcoded all six links
+  regardless of viewer permission, while the sidebar correctly hid
+  "Departments" from anyone without `DEPARTMENTS_MANAGE`. Academic Admin
+  (who has every *other* academic permission but not that one) could
+  click "Departments" from the dashboard and silently bounce back to
+  `/dashboard?error=forbidden` with no visible explanation. Fixed in
+  `app/(dashboard)/dashboard/page.tsx` by filtering each quick-link
+  against the same permission its target page actually requires (a
+  `canOpen` helper mirroring each page's own `requirePermission`/
+  `requireAnyPermission` call) instead of gating the whole card on one
+  combined boolean.
+- **New `/reports` page's CO-PO/CO-PSO "Download" links were
+  unconditional**: unlike every other report link in the app (which hide
+  behind a "Not calculated" fallback until there's something to
+  download), the mapping-report links on the new institution-wide Reports
+  page (added in this session's Phase 8 work) rendered for every subject
+  even when its programme has no outcome framework version yet — clicking
+  one would open a tab showing a raw `{"error": "..."}` JSON body. Fixed
+  by including each subject's `programme.outcomeFrameworkVersions` in the
+  page's query and showing "No framework version" text instead, matching
+  the existing pattern used for CO/PO/PSO attainment on the same page.
+- **Accessibility**: `ActiveToggle` (the bare `Switch` used to
+  activate/deactivate departments, programmes, subjects, faculty and
+  students) had no accessible name — a screen reader would announce it as
+  an unlabeled switch with no indication of which row it belongs to.
+  Added a required `label` prop (e.g. `"Active status for Computer
+  Science"`) threaded through from each of its five call sites.
+
+Verified clean after each fix: `npx tsc --noEmit`, `npm run lint`,
+`npx vitest run` (8/8), `npm run build`, plus CSV exports re-checked
+end-to-end with an authenticated request (200, correct
+`Content-Disposition` header, for all three). Playwright was removed
+again afterward; no screenshots or scripts were committed.
+
+Deliberately left alone, not a bug: the Dashboard's KPI cards render as
+grey skeletons for a brief instant during the Suspense boundary's
+streaming resolve (a screenshot taken mid-stream looked broken; a second
+screenshot a moment later showed real numbers) — this is correct
+behavior, not a regression. The institution-wide Reports page's attainment
+table is horizontally scrollable, not full-width, on a 375px screen —
+that's the shared `Table` component's existing `overflow-x-auto`
+wrapper, identical to every other table in the app, just not visible in a
+`fullPage` screenshot (which doesn't capture content scrolled off inside
+an inner scroll container).

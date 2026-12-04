@@ -26,7 +26,7 @@ export default async function DepartmentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <BackButton />
           <h1 className="mt-1 text-2xl font-semibold">Departments</h1>
@@ -65,6 +65,7 @@ export default async function DepartmentsPage() {
                   <ActiveToggle
                     isActive={dept.isActive}
                     onToggle={toggleDepartmentActive.bind(null, dept.id)}
+                    label={`Active status for ${dept.name}`}
                   />
                 </TableCell>
               </TableRow>

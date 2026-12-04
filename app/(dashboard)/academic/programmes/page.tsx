@@ -35,7 +35,7 @@ export default async function ProgrammesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <BackButton />
           <h1 className="mt-1 text-2xl font-semibold">Programmes</h1>
@@ -90,6 +90,7 @@ export default async function ProgrammesPage() {
                     <ActiveToggle
                       isActive={programme.isActive}
                       onToggle={toggleProgrammeActive.bind(null, programme.id)}
+                      label={`Active status for ${programme.name}`}
                     />
                   ) : (
                     <Badge variant={programme.isActive ? "default" : "outline"}>

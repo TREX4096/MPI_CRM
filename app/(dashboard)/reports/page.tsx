@@ -36,7 +36,7 @@ export default async function ReportsPage() {
     prisma.subject.findMany({
       where: { isActive: true },
       include: {
-        programme: true,
+        programme: { include: { outcomeFrameworkVersions: { select: { id: true }, take: 1 } } },
         courseOutcomes: { include: { coAttainmentResults: { take: 1 } } },
       },
       orderBy: [{ programme: { name: "asc" } }, { code: "asc" }],
@@ -125,6 +125,7 @@ export default async function ReportsPage() {
             <TableBody>
               {subjects.map((s) => {
                 const hasCoAttainment = s.courseOutcomes.some((co) => co.coAttainmentResults.length > 0);
+                const hasFrameworkVersion = s.programme.outcomeFrameworkVersions.length > 0;
                 return (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">
@@ -141,16 +142,24 @@ export default async function ReportsPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <DownloadReportLink
-                        href={`/api/reports/co-po-mapping/${s.id}?kind=PO`}
-                        label="Download"
-                      />
+                      {hasFrameworkVersion ? (
+                        <DownloadReportLink
+                          href={`/api/reports/co-po-mapping/${s.id}?kind=PO`}
+                          label="Download"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">No framework version</span>
+                      )}
                     </TableCell>
                     <TableCell>
-                      <DownloadReportLink
-                        href={`/api/reports/co-po-mapping/${s.id}?kind=PSO`}
-                        label="Download"
-                      />
+                      {hasFrameworkVersion ? (
+                        <DownloadReportLink
+                          href={`/api/reports/co-po-mapping/${s.id}?kind=PSO`}
+                          label="Download"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">No framework version</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
