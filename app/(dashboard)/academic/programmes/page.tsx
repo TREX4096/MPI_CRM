@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requirePermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import {
@@ -19,7 +19,11 @@ import { toggleProgrammeActive } from "./actions";
 export const metadata = { title: "Programmes | MPI ERP" };
 
 export default async function ProgrammesPage() {
-  await requirePermission(PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE);
+  const user = await requireAnyPermission([
+    PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE,
+    PERMISSIONS.OBE_PO_MANAGE,
+  ]);
+  const canManageProgrammes = hasPermission(user, PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE);
 
   const [programmes, departments] = await Promise.all([
     prisma.programme.findMany({
@@ -39,7 +43,9 @@ export default async function ProgrammesPage() {
             BBA, BCA and PGDM per MPI&apos;s published course list — add more as approved.
           </p>
         </div>
-        <CreateProgrammeDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
+        {canManageProgrammes ? (
+          <CreateProgrammeDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
+        ) : null}
       </div>
 
       {programmes.length === 0 ? (
@@ -80,10 +86,16 @@ export default async function ProgrammesPage() {
                 </TableCell>
                 <TableCell className="text-muted-foreground">{programme._count.subjects}</TableCell>
                 <TableCell>
-                  <ActiveToggle
-                    isActive={programme.isActive}
-                    onToggle={toggleProgrammeActive.bind(null, programme.id)}
-                  />
+                  {canManageProgrammes ? (
+                    <ActiveToggle
+                      isActive={programme.isActive}
+                      onToggle={toggleProgrammeActive.bind(null, programme.id)}
+                    />
+                  ) : (
+                    <Badge variant={programme.isActive ? "default" : "outline"}>
+                      {programme.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

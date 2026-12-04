@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requirePermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import {
@@ -20,7 +20,12 @@ import { toggleSubjectActive } from "./actions";
 export const metadata = { title: "Subjects | MPI ERP" };
 
 export default async function SubjectsPage() {
-  await requirePermission(PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
+  const user = await requireAnyPermission([
+    PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
+    PERMISSIONS.OBE_CO_MANAGE,
+    PERMISSIONS.OBE_MAPPING_MANAGE,
+  ]);
+  const canManageSubjects = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
 
   const [subjects, programmes, semesters, departments, subjectTypes] = await Promise.all([
     prisma.subject.findMany({
@@ -49,19 +54,21 @@ export default async function SubjectsPage() {
             (PLAN.md section 8.5).
           </p>
         </div>
-        <div className="flex gap-2">
-          <CreateSubjectTypeDialog />
-          <CreateSubjectDialog
-            programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}
-            semesters={semesters.map((s) => ({
-              id: s.id,
-              programmeId: s.programmeId,
-              label: `${s.programme.name} — ${s.name ?? `Semester ${s.number}`}`,
-            }))}
-            departments={departments.map((d) => ({ id: d.id, name: d.name }))}
-            subjectTypes={subjectTypes.map((t) => ({ id: t.id, name: t.name }))}
-          />
-        </div>
+        {canManageSubjects ? (
+          <div className="flex gap-2">
+            <CreateSubjectTypeDialog />
+            <CreateSubjectDialog
+              programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}
+              semesters={semesters.map((s) => ({
+                id: s.id,
+                programmeId: s.programmeId,
+                label: `${s.programme.name} — ${s.name ?? `Semester ${s.number}`}`,
+              }))}
+              departments={departments.map((d) => ({ id: d.id, name: d.name }))}
+              subjectTypes={subjectTypes.map((t) => ({ id: t.id, name: t.name }))}
+            />
+          </div>
+        ) : null}
       </div>
 
       {subjects.length === 0 ? (
@@ -111,10 +118,16 @@ export default async function SubjectsPage() {
                   {subject._count.offerings}
                 </TableCell>
                 <TableCell>
-                  <ActiveToggle
-                    isActive={subject.isActive}
-                    onToggle={toggleSubjectActive.bind(null, subject.id)}
-                  />
+                  {canManageSubjects ? (
+                    <ActiveToggle
+                      isActive={subject.isActive}
+                      onToggle={toggleSubjectActive.bind(null, subject.id)}
+                    />
+                  ) : (
+                    <Badge variant={subject.isActive ? "default" : "outline"}>
+                      {subject.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

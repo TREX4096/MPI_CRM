@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import {
@@ -12,8 +12,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateOfferingDialog } from "@/components/academic/create-offering-dialog";
+import { CreateCourseOutcomeDialog } from "@/components/academic/create-course-outcome-dialog";
+import { OutcomeStatusActions } from "@/components/academic/outcome-status-actions";
+import { NewCoVersionButton } from "@/components/academic/new-co-version-button";
+import { MappingMatrix } from "@/components/academic/mapping-matrix";
 import { BackButton } from "@/components/navigation/back-button";
+import {
+  submitCourseOutcome,
+  approveCourseOutcome,
+  rejectCourseOutcome,
+  createNewCourseOutcomeVersion,
+  setCoPoMapping,
+  setCoPsoMapping,
+} from "./outcomes-actions";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -22,7 +36,15 @@ export default async function SubjectDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requirePermission(PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
+  const user = await requireAnyPermission([
+    PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
+    PERMISSIONS.OBE_CO_MANAGE,
+    PERMISSIONS.OBE_MAPPING_MANAGE,
+  ]);
+  const canManageSubject = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
+  const canManageCOs = hasPermission(user, PERMISSIONS.OBE_CO_MANAGE);
+  const canManageMapping = hasPermission(user, PERMISSIONS.OBE_MAPPING_MANAGE);
+
   const { id } = await params;
 
   const subject = await prisma.subject.findUnique({
@@ -39,11 +61,36 @@ export default async function SubjectDetailPage({
         },
         orderBy: { session: { startDate: "desc" } },
       },
+      courseOutcomes: {
+        include: {
+          nextVersion: { select: { id: true } },
+          poMappings: true,
+          psoMappings: true,
+        },
+        orderBy: [{ code: "asc" }, { version: "desc" }],
+      },
     },
   });
   if (!subject) notFound();
 
   const sessions = await prisma.academicSession.findMany({ orderBy: { startDate: "desc" } });
+
+  const latestFrameworkVersion = await prisma.outcomeFrameworkVersion.findFirst({
+    where: { programmeId: subject.programmeId },
+    include: { programmeOutcomes: true, programmeSpecificOutcomes: true },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const coCellValuesPo: Record<string, number> = {};
+  const coCellValuesPso: Record<string, number> = {};
+  for (const co of subject.courseOutcomes) {
+    for (const mapping of co.poMappings) {
+      coCellValuesPo[`${co.id}:${mapping.programmeOutcomeId}`] = mapping.strength;
+    }
+    for (const mapping of co.psoMappings) {
+      coCellValuesPso[`${co.id}:${mapping.programmeSpecificOutcomeId}`] = mapping.strength;
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -82,58 +129,179 @@ export default async function SubjectDetailPage({
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Offerings</h2>
-        <CreateOfferingDialog
-          subjectId={subject.id}
-          sessions={sessions.map((s) => ({ id: s.id, label: s.name }))}
-          sections={(subject.semester?.classSections ?? []).map((s) => ({
-            id: s.id,
-            name: s.name,
-          }))}
-        />
-      </div>
-      <p className="-mt-2 text-xs text-muted-foreground">
-        An offering is this subject actually run in one session (and optionally one section) —
-        faculty are assigned and students are enrolled against a specific offering.
-      </p>
+      <Tabs defaultValue="offerings">
+        <TabsList>
+          <TabsTrigger value="offerings">Offerings</TabsTrigger>
+          {canManageCOs || subject.courseOutcomes.length > 0 ? (
+            <TabsTrigger value="outcomes">Course Outcomes</TabsTrigger>
+          ) : null}
+          {canManageMapping || subject.courseOutcomes.length > 0 ? (
+            <TabsTrigger value="mapping">CO-PO / CO-PSO Mapping</TabsTrigger>
+          ) : null}
+        </TabsList>
 
-      {subject.offerings.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No offerings yet. Add one for the session this subject is being taught in.
-        </p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Session</TableHead>
-              <TableHead>Section</TableHead>
-              <TableHead>Faculty</TableHead>
-              <TableHead>Students enrolled</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {subject.offerings.map((offering) => (
-              <TableRow key={offering.id}>
-                <TableCell className="font-medium">
-                  <Link href={`/academic/offerings/${offering.id}`} className="hover:underline">
-                    {offering.session.name}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {offering.section?.name ?? "All"}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {offering._count.facultyAssignments}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {offering._count.studentEnrollments}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+        <TabsContent value="offerings" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Offerings</h2>
+            {canManageSubject ? (
+              <CreateOfferingDialog
+                subjectId={subject.id}
+                sessions={sessions.map((s) => ({ id: s.id, label: s.name }))}
+                sections={(subject.semester?.classSections ?? []).map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                }))}
+              />
+            ) : null}
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            An offering is this subject actually run in one session (and optionally one
+            section) — faculty are assigned and students are enrolled against a specific
+            offering.
+          </p>
+
+          {subject.offerings.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No offerings yet. Add one for the session this subject is being taught in.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Session</TableHead>
+                  <TableHead>Section</TableHead>
+                  <TableHead>Faculty</TableHead>
+                  <TableHead>Students enrolled</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {subject.offerings.map((offering) => (
+                  <TableRow key={offering.id}>
+                    <TableCell className="font-medium">
+                      <Link href={`/academic/offerings/${offering.id}`} className="hover:underline">
+                        {offering.session.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {offering.section?.name ?? "All"}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {offering._count.facultyAssignments}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {offering._count.studentEnrollments}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TabsContent>
+
+        <TabsContent value="outcomes" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Course Outcomes</h2>
+            {canManageCOs ? <CreateCourseOutcomeDialog subjectId={subject.id} /> : null}
+          </div>
+
+          {subject.courseOutcomes.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No course outcomes yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {subject.courseOutcomes.map((co) => (
+                <li key={co.id} className="rounded-md border p-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">
+                        {co.code}{" "}
+                        <span className="font-normal text-muted-foreground">v{co.version}</span>
+                        {co.bloomLevel ? (
+                          <Badge variant="outline" className="ml-2">
+                            {co.bloomLevel}
+                          </Badge>
+                        ) : null}
+                      </p>
+                      <p className="text-sm text-muted-foreground">{co.description}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <OutcomeStatusActions
+                        status={co.status}
+                        canManage={canManageCOs}
+                        onSubmit={submitCourseOutcome.bind(null, co.id)}
+                        onApprove={approveCourseOutcome.bind(null, co.id)}
+                        onReject={rejectCourseOutcome.bind(null, co.id)}
+                      />
+                      {canManageCOs && co.status === "APPROVED" && !co.nextVersion ? (
+                        <NewCoVersionButton
+                          onCreate={createNewCourseOutcomeVersion.bind(null, co.id)}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="mapping" className="flex flex-col gap-6">
+          {!latestFrameworkVersion ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              This programme has no outcome framework version yet. Create one on the{" "}
+              <Link href={`/academic/programmes/${subject.programmeId}`} className="underline">
+                programme&apos;s page
+              </Link>{" "}
+              before mapping COs to POs/PSOs.
+            </p>
+          ) : (
+            <>
+              <div>
+                <h2 className="text-lg font-semibold">CO-PO Mapping</h2>
+                <p className="text-sm text-muted-foreground">
+                  Against {latestFrameworkVersion.versionLabel}. 0 = none, 1 = low, 2 = medium,
+                  3 = high (PLAN.md 11.1).
+                </p>
+                <div className="mt-2">
+                  <MappingMatrix
+                    rows={subject.courseOutcomes.map((co) => ({ id: co.id, code: co.code }))}
+                    columns={latestFrameworkVersion.programmeOutcomes.map((po) => ({
+                      id: po.id,
+                      code: po.code,
+                    }))}
+                    cellValues={coCellValuesPo}
+                    canEdit={canManageMapping}
+                    onSetCell={async (rowId, columnId, strength) => {
+                      "use server";
+                      await setCoPoMapping(subject.id, rowId, columnId, strength);
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <h2 className="text-lg font-semibold">CO-PSO Mapping</h2>
+                <div className="mt-2">
+                  <MappingMatrix
+                    rows={subject.courseOutcomes.map((co) => ({ id: co.id, code: co.code }))}
+                    columns={latestFrameworkVersion.programmeSpecificOutcomes.map((pso) => ({
+                      id: pso.id,
+                      code: pso.code,
+                    }))}
+                    cellValues={coCellValuesPso}
+                    canEdit={canManageMapping}
+                    onSetCell={async (rowId, columnId, strength) => {
+                      "use server";
+                      await setCoPsoMapping(subject.id, rowId, columnId, strength);
+                    }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

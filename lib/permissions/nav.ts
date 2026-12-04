@@ -18,8 +18,8 @@ export type NavItem = {
   title: string;
   href: string;
   icon: LucideIcon;
-  /** Omit to show to every signed-in user. */
-  permission?: PermissionCode;
+  /** Omit to show to every signed-in user. An array means "any of these". */
+  permission?: PermissionCode | PermissionCode[];
 };
 
 export type NavGroup = {
@@ -57,7 +57,8 @@ export const NAV_GROUPS: NavGroup[] = [
         title: "Programmes",
         href: "/academic/programmes",
         icon: GraduationCap,
-        permission: PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE,
+        // OBE Admin also needs this page open, for its Outcome Framework tab.
+        permission: [PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE, PERMISSIONS.OBE_PO_MANAGE],
       },
       {
         title: "Semesters",
@@ -69,7 +70,8 @@ export const NAV_GROUPS: NavGroup[] = [
         title: "Subjects",
         href: "/academic/subjects",
         icon: BookOpen,
-        permission: PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
+        // OBE Admin/Faculty also need this page open, for Course Outcomes/mapping.
+        permission: [PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE, PERMISSIONS.OBE_CO_MANAGE],
       },
       {
         title: "Faculty",
@@ -111,7 +113,11 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function filterNavItems(items: NavItem[], permissionCodes: Set<string>): NavItem[] {
-  return items.filter((item) => !item.permission || permissionCodes.has(item.permission));
+  return items.filter((item) => {
+    if (!item.permission) return true;
+    const required = Array.isArray(item.permission) ? item.permission : [item.permission];
+    return required.some((code) => permissionCodes.has(code));
+  });
 }
 
 export function filterNavGroups(groups: NavGroup[], permissionCodes: Set<string>): NavGroup[] {

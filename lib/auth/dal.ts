@@ -83,3 +83,19 @@ export async function requirePermission(code: PermissionCode) {
   }
   return user;
 }
+
+/**
+ * For pages shared by two otherwise-unrelated permission holders (e.g. a
+ * Programme detail page that both Academic Admin and OBE Admin need to
+ * reach, for different sections of the same page). Individual sections
+ * still gate their own controls with hasPermission for the specific code
+ * they need -- this only gets the viewer past the page-level door.
+ */
+export async function requireAnyPermission(codes: PermissionCode[]) {
+  const user = await requireUser();
+  const codesHeld = getPermissionCodes(user);
+  if (!codes.some((code) => codesHeld.has(code))) {
+    redirect("/dashboard?error=forbidden");
+  }
+  return user;
+}
