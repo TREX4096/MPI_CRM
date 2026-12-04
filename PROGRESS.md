@@ -296,13 +296,98 @@ Deliberately not built in Phase 5 (kept for later, not a gap):
   is what's built; the more advanced credit-weighting is explicitly an
   MPI-approval item (section 38), not assumed.
 
-## Phase 6 onward — not started
+## Phase 6 — Teacher & Student Portals — done, tested against the live database
 
-Teacher/Student Portals, Reports, Hardening — per PLAN.md sections
-30.6–30.8. Their Prisma models already exist in `schema.prisma`; no UI or
+Real security hardening landed alongside this phase, not just UI: Faculty
+permissions (`ATTENDANCE_MARK`, `ASSESSMENT_CREATE`, `MARKS_ENTER`,
+`OBE_CO_MANAGE`) were checked as blanket codes with no restriction to the
+subjects/offerings a faculty member was actually assigned to — a real
+Faculty login could have marked attendance or entered marks for *any*
+subject system-wide. Fixed before building the portal UI on top of it,
+not after.
+
+- `lib/academic/faculty-scope.ts`: the real ownership check. Anyone
+  without an admin-tier permission (`ACADEMIC_SUBJECTS_MANAGE` or
+  `OBE_PO_MANAGE`) must have a `FacultyAssignment` linking them to the
+  specific subject/offering they're acting on. Wired into every mutation
+  a Faculty can reach, and into the *read* side too — the Offering,
+  Assessment and Subject detail pages now 404 for an unassigned
+  subject/offering rather than just hiding the edit controls, and the
+  Subjects list page filters to a Faculty's own assignments.
+- **Create login**: Faculty/Student pages gained a "Create login" action
+  (same Supabase Admin API + rollback-on-failure pattern as the
+  Administrators page), linking a new account to the existing academic
+  record via `Faculty.userId`/`Student.userId`.
+- **Teacher Portal** (`/teacher`): a faculty member's own dashboard —
+  assigned offerings only, linking into the existing (now ownership-
+  gated) Offering/Assessment pages rather than duplicating that UI.
+- **Student Portal** (`/student`, `/student/offerings/[id]`): a student's
+  own dashboard and a read-only per-subject view — attendance history and
+  released results only. An assessment must be published (`APPROVED`,
+  the Phase 4 publish workflow) before a student can see any marks from
+  it.
+- "My Portal" nav group (My Teaching / My Academics) appears based on
+  whether the signed-in account is linked to a Faculty/Student record —
+  not gated by a permission code, since Student holds none at all.
+
+Tested against the live Supabase project on 2026-12-04 with real accounts,
+against a fresh production build rather than the long-running dev server
+(which had degraded over the session — see Deployment notes below):
+created a Faculty assigned to one offering and *not* another, and a
+Student enrolled in the first. Confirmed by screenshot: Teacher Portal
+lists only the assigned subject and opens it fine; navigating directly to
+the unassigned offering's URL 404s; Student Portal renders the student's
+own attendance/results correctly; navigating to the admin offering page
+as the Student redirects to `/dashboard?error=forbidden`. Then cleaned up
+every smoke-test row and the two Supabase Auth test accounts.
+`npx tsc --noEmit`, `npm run lint`, `npx vitest run`, `npm run build` all
+pass clean.
+
+Deliberately not built in Phase 6 (kept for later, not a gap):
+- Lesson plans, study materials, assignment submission, feedback,
+  notifications (PLAN.md section 19.2/20.2) — their Prisma models exist;
+  no UI yet. The phase's own acceptance criteria (permission scoping,
+  students can't alter official records, faculty can't touch unassigned
+  subjects) didn't depend on them, and the authorization hardening was
+  the higher-priority, acceptance-blocking piece.
+
+## Phase 7 onward — not started
+
+Reports (PDF/Excel), Hardening & deployment — per PLAN.md sections
+30.7–30.8. Their Prisma models already exist in `schema.prisma`; no UI or
 business logic has been built for them, and none of their nav items appear
 in the sidebar yet (PLAN.md: "do not build disconnected placeholder
 pages").
+
+## Deployment
+
+Live at `https://mpi-crm-wine.vercel.app`, connected via GitHub
+(`github.com/TREX4096/MPI_CRM`) to Vercel for auto-redeploy on push to
+`main`. Points at the same Supabase project used throughout development —
+no separate staging database yet (PLAN.md 27.1's free-tier caveat
+applies).
+
+Two real bugs were caught and fixed only once this went live, neither of
+which `next build` or the earlier DB smoke tests surfaced, because both
+are runtime/browser-only failure modes:
+1. **Sidebar crashed on every authenticated page**: Lucide icon
+   *components* (function references) were passed from the Server-
+   Component dashboard layout into the Client-Component sidebar — React
+   Server Components can only serialize plain data and JSX elements
+   across that boundary, not raw functions. Fixed by making
+   `NavItem.icon` a string key, resolved to the actual icon in a local
+   map inside the (already client-side) sidebar component.
+2. **User menu button did nothing**: `DropdownMenuLabel` renders Base
+   UI's `Menu.GroupLabel` internally, which requires a `Menu.Group`
+   ancestor that wasn't there. Also added `nativeButton` to the Sign Out
+   item, which intentionally renders a real `<button type="submit">`.
+
+Both were reproduced and fixed using a real headless-browser login
+(Playwright, installed temporarily for each check and removed
+immediately after — it adds no runtime value and would otherwise cost
+~300MB on every Vercel build). This is now the standing verification
+method before trusting any "it builds, so it works" conclusion for
+anything that only breaks at runtime.
 
 ## Open questions for MPI (PLAN.md section 38)
 
