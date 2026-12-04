@@ -1,5 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, Building2, Users, ScrollText } from "lucide-react";
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  ScrollText,
+  Landmark,
+  CalendarRange,
+  GraduationCap,
+  Layers,
+  BookOpen,
+  UserCog,
+  UsersRound,
+} from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@/lib/permissions/constants";
 
 export type NavItem = {
@@ -10,34 +22,105 @@ export type NavItem = {
   permission?: PermissionCode;
 };
 
+export type NavGroup = {
+  /** Omit for an ungrouped top-level section (no SidebarGroupLabel). */
+  title?: string;
+  items: NavItem[];
+};
+
 /**
- * Phase 1 navigation. Every entry here links to a page that is actually
- * built and database-connected — per PLAN.md's "do not build disconnected
- * placeholder pages." Later phases add groups (Academic Management,
- * Inventory, Evaluation, PO-CO Attainment, ...) per PLAN.md section 6.
+ * Navigation, grouped per PLAN.md section 6. Every entry links to a page
+ * that is actually built and database-connected — per PLAN.md's "do not
+ * build disconnected placeholder pages." Later phases add Inventory,
+ * Evaluation, PO-CO Attainment, Reports, etc.
  */
-export const NAV_ITEMS: NavItem[] = [
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+export const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Institution Profile",
-    href: "/settings/institution",
-    icon: Building2,
-    permission: PERMISSIONS.INSTITUTION_MANAGE,
+    items: [{ title: "Dashboard", href: "/dashboard", icon: LayoutDashboard }],
   },
   {
-    title: "Administrators",
-    href: "/users",
-    icon: Users,
-    permission: PERMISSIONS.USERS_READ,
+    title: "Academic Management",
+    items: [
+      {
+        title: "Departments",
+        href: "/academic/departments",
+        icon: Landmark,
+        permission: PERMISSIONS.DEPARTMENTS_MANAGE,
+      },
+      {
+        title: "Academic Years",
+        href: "/academic/academic-years",
+        icon: CalendarRange,
+        permission: PERMISSIONS.ACADEMIC_SESSIONS_MANAGE,
+      },
+      {
+        title: "Programmes",
+        href: "/academic/programmes",
+        icon: GraduationCap,
+        permission: PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE,
+      },
+      {
+        title: "Semesters",
+        href: "/academic/semesters",
+        icon: Layers,
+        permission: PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
+      },
+      {
+        title: "Subjects",
+        href: "/academic/subjects",
+        icon: BookOpen,
+        permission: PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
+      },
+      {
+        title: "Faculty",
+        href: "/academic/faculty",
+        icon: UserCog,
+        permission: PERMISSIONS.FACULTY_MANAGE,
+      },
+      {
+        title: "Students",
+        href: "/academic/students",
+        icon: UsersRound,
+        permission: PERMISSIONS.STUDENTS_MANAGE,
+      },
+    ],
   },
   {
-    title: "Audit Log",
-    href: "/audit-logs",
-    icon: ScrollText,
-    permission: PERMISSIONS.AUDIT_READ,
+    title: "Platform",
+    items: [
+      {
+        title: "Institution Profile",
+        href: "/settings/institution",
+        icon: Building2,
+        permission: PERMISSIONS.INSTITUTION_MANAGE,
+      },
+      {
+        title: "Administrators",
+        href: "/users",
+        icon: Users,
+        permission: PERMISSIONS.USERS_READ,
+      },
+      {
+        title: "Audit Log",
+        href: "/audit-logs",
+        icon: ScrollText,
+        permission: PERMISSIONS.AUDIT_READ,
+      },
+    ],
   },
 ];
 
 export function filterNavItems(items: NavItem[], permissionCodes: Set<string>): NavItem[] {
   return items.filter((item) => !item.permission || permissionCodes.has(item.permission));
+}
+
+export function filterNavGroups(groups: NavGroup[], permissionCodes: Set<string>): NavGroup[] {
+  return groups
+    .map((group) => ({ ...group, items: filterNavItems(group.items, permissionCodes) }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** Flat list, e.g. for the topbar breadcrumb lookup. */
+export function flattenNavGroups(groups: NavGroup[]): NavItem[] {
+  return groups.flatMap((g) => g.items);
 }

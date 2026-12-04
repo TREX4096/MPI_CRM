@@ -1,5 +1,5 @@
 import { requireUser, getPermissionCodes, getRoleCodes } from "@/lib/auth/dal";
-import { NAV_ITEMS, filterNavItems } from "@/lib/permissions/nav";
+import { NAV_GROUPS, filterNavGroups, flattenNavGroups } from "@/lib/permissions/nav";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppTopbar } from "@/components/layout/app-topbar";
@@ -16,14 +16,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await requireUser();
   const permissionCodes = getPermissionCodes(user);
   const roleLabels = [...getRoleCodes(user)].map(roleLabel);
-  const navItems = filterNavItems(NAV_ITEMS, permissionCodes);
+  const navGroups = filterNavGroups(NAV_GROUPS, permissionCodes);
 
   return (
     <SidebarProvider>
-      <AppSidebar navItems={navItems} roleLabels={roleLabels} />
+      <AppSidebar navGroups={navGroups} roleLabels={roleLabels} />
       <SidebarInset>
         <AppTopbar
-          navItems={navItems}
+          navItems={flattenNavGroups(navGroups)}
           user={{ fullName: user.fullName, email: user.email }}
           roleLabels={roleLabels}
         />
