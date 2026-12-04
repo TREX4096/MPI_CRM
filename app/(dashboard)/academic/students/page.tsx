@@ -9,10 +9,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { CreateStudentDialog } from "@/components/academic/create-student-dialog";
+import { CreateLoginDialog } from "@/components/academic/create-login-dialog";
 import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
-import { toggleStudentActive } from "./actions";
+import { toggleStudentActive, createStudentLogin } from "./actions";
 
 export const metadata = { title: "Students | MPI ERP" };
 
@@ -34,8 +36,7 @@ export default async function StudentsPage() {
           <BackButton />
           <h1 className="mt-1 text-2xl font-semibold">Students</h1>
           <p className="text-sm text-muted-foreground">
-            Academic records. Login accounts for students come with the Student Portal (later
-            phase).
+            Academic records. Create a login to let a student sign in to the Student Portal.
           </p>
         </div>
         <CreateStudentDialog programmes={programmes.map((p) => ({ id: p.id, name: p.name }))} />
@@ -54,6 +55,7 @@ export default async function StudentsPage() {
               <TableHead>Programme</TableHead>
               <TableHead>Admission year</TableHead>
               <TableHead>Enrollments</TableHead>
+              <TableHead>Login</TableHead>
               <TableHead>Active</TableHead>
             </TableRow>
           </TableHeader>
@@ -65,6 +67,17 @@ export default async function StudentsPage() {
                 <TableCell className="text-muted-foreground">{s.programme.name}</TableCell>
                 <TableCell className="text-muted-foreground">{s.admissionYear ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{s._count.enrollments}</TableCell>
+                <TableCell>
+                  {s.userId ? (
+                    <Badge variant="secondary">Has login</Badge>
+                  ) : (
+                    <CreateLoginDialog
+                      recordId={s.id}
+                      defaultEmail={s.email}
+                      action={createStudentLogin}
+                    />
+                  )}
+                </TableCell>
                 <TableCell>
                   <ActiveToggle
                     isActive={s.isActive}

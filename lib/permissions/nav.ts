@@ -20,7 +20,9 @@ export type NavIconName =
   | "layers"
   | "book"
   | "userCog"
-  | "usersRound";
+  | "usersRound"
+  | "teaching"
+  | "myAcademics";
 
 export type NavItem = {
   title: string;

@@ -31,6 +31,7 @@ import {
   setCoPsoMapping,
 } from "./outcomes-actions";
 import { calculateCoAttainment, approveCoAttainmentResult } from "./attainment-actions";
+import { assertCanActOnSubject } from "@/lib/academic/faculty-scope";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -53,6 +54,14 @@ export default async function SubjectDetailPage({
   const canApproveAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_APPROVE);
 
   const { id } = await params;
+
+  // See lib/academic/faculty-scope.ts -- Faculty can only open subjects
+  // they're actually assigned to (PLAN.md Phase 6).
+  try {
+    await assertCanActOnSubject(user, id);
+  } catch {
+    notFound();
+  }
 
   const subject = await prisma.subject.findUnique({
     where: { id },

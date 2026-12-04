@@ -7,11 +7,21 @@ import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { FacultyFormSchema } from "@/lib/validations/faculty";
 import { getCurrentInstitution, NO_INSTITUTION_ERROR } from "@/lib/academic/current-institution";
+import { createLinkedLogin } from "@/lib/academic/create-login";
+import { ROLE_CODES } from "@/lib/permissions/constants";
+import * as z from "zod";
 
 export type SimpleFormState =
   | { status: "idle" }
   | { status: "error"; fieldErrors: Record<string, string[]>; formError?: string }
   | { status: "success" };
+
+export type CreateFacultyLoginState =
+  | { status: "idle" }
+  | { status: "error"; fieldErrors: Record<string, string[]>; formError?: string }
+  | { status: "success"; email: string; temporaryPassword: string };
+
+const CreateFacultyLoginSchema = z.object({ email: z.email("Enter a valid email.") });
 
 export async function createFaculty(
   _prevState: SimpleFormState,
@@ -71,6 +81,50 @@ export async function createFaculty(
 
   revalidatePath("/academic/faculty");
   return { status: "success" };
+}
+
+export async function createFacultyLogin(
+  facultyId: string,
+  _prevState: CreateFacultyLoginState,
+  formData: FormData,
+): Promise<CreateFacultyLoginState> {
+  const actor = await requirePermission(PERMISSIONS.FACULTY_MANAGE);
+
+  const parsed = CreateFacultyLoginSchema.safeParse({ email: formData.get("email") });
+  if (!parsed.success) {
+    return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
+  }
+
+  const faculty = await prisma.faculty.findUniqueOrThrow({ where: { id: facultyId } });
+  if (faculty.userId) {
+    return { status: "error", fieldErrors: {}, formError: "This faculty member already has a login." };
+  }
+
+  const role = await prisma.role.findUniqueOrThrow({ where: { code: ROLE_CODES.FACULTY } });
+
+  const result = await createLinkedLogin({
+    email: parsed.data.email,
+    fullName: faculty.fullName,
+    roleId: role.id,
+    link: (profileId) =>
+      prisma.faculty.update({ where: { id: facultyId }, data: { userId: profileId } }),
+  });
+
+  if (!result.ok) {
+    return { status: "error", fieldErrors: {}, formError: result.error };
+  }
+
+  await recordAuditLog({
+    userId: actor.id,
+    action: "FACULTY_LOGIN_CREATE",
+    module: "academic",
+    entityType: "Faculty",
+    entityId: facultyId,
+    changeSummary: { email: result.email },
+  });
+
+  revalidatePath("/academic/faculty");
+  return { status: "success", email: result.email, temporaryPassword: result.temporaryPassword };
 }
 
 export async function toggleFacultyActive(facultyId: string, isActive: boolean) {

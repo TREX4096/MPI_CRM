@@ -16,6 +16,8 @@ import {
   BookOpen,
   UserCog,
   UsersRound,
+  Presentation,
+  BookOpenCheck,
 } from "lucide-react";
 import {
   Sidebar,
@@ -46,6 +48,8 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   book: BookOpen,
   userCog: UserCog,
   usersRound: UsersRound,
+  teaching: Presentation,
+  myAcademics: BookOpenCheck,
 };
 
 export function AppSidebar({

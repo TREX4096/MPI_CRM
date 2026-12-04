@@ -25,6 +25,12 @@ const profileWithAccess = {
       department: true,
     },
   },
+  // Cheap existence checks for the Teacher/Student portal nav items --
+  // whether this account is *linked* to an academic record, independent
+  // of the PERMISSIONS-code system (a Student holds no permission codes
+  // at all; see lib/permissions/constants.ts).
+  facultyProfile: { select: { id: true } },
+  studentProfile: { select: { id: true } },
 } as const;
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;

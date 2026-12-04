@@ -16,6 +16,7 @@ import { CreateSubjectTypeDialog } from "@/components/academic/create-subject-ty
 import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleSubjectActive } from "./actions";
+import { getAssignedSubjectIds } from "@/lib/academic/faculty-scope";
 
 export const metadata = { title: "Subjects | MPI ERP" };
 
@@ -26,9 +27,11 @@ export default async function SubjectsPage() {
     PERMISSIONS.OBE_MAPPING_MANAGE,
   ]);
   const canManageSubjects = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
+  const assignedSubjectIds = await getAssignedSubjectIds(user);
 
   const [subjects, programmes, semesters, departments, subjectTypes] = await Promise.all([
     prisma.subject.findMany({
+      where: assignedSubjectIds === null ? undefined : { id: { in: assignedSubjectIds } },
       include: {
         programme: true,
         semester: true,

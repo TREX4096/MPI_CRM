@@ -13,6 +13,7 @@ import { PublishAssessmentButton } from "@/components/academic/publish-assessmen
 import { BackButton } from "@/components/navigation/back-button";
 import { publishAssessment, saveAssessmentMarks } from "./actions";
 import type { AssessmentParticipationStatus } from "@/lib/generated/prisma/enums";
+import { assertCanActOnAssessment } from "@/lib/academic/faculty-scope";
 
 export const metadata = { title: "Assessment | MPI ERP" };
 
@@ -33,6 +34,14 @@ export default async function AssessmentDetailPage({
   const canPublish = hasPermission(user, PERMISSIONS.MARKS_PUBLISH);
 
   const { id } = await params;
+
+  // See lib/academic/faculty-scope.ts -- Faculty can only open assessments
+  // on offerings they're actually assigned to.
+  try {
+    await assertCanActOnAssessment(user, id);
+  } catch {
+    notFound();
+  }
 
   const assessment = await prisma.assessment.findUnique({
     where: { id },

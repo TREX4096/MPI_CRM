@@ -15,7 +15,7 @@ import { PERMISSIONS } from "@/lib/permissions/constants";
  * institution-wide and is exempt from the per-assignment check; a plain
  * Faculty role holds none of them.
  */
-function isAdminTier(user: CurrentUser): boolean {
+export function isAdminTier(user: CurrentUser): boolean {
   return (
     hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE) ||
     hasPermission(user, PERMISSIONS.OBE_PO_MANAGE)
@@ -24,6 +24,20 @@ function isAdminTier(user: CurrentUser): boolean {
 
 async function getOwnFaculty(user: CurrentUser) {
   return prisma.faculty.findUnique({ where: { userId: user.id } });
+}
+
+/** Subject ids this Faculty is assigned to via at least one offering -- for filtering list pages. */
+export async function getAssignedSubjectIds(user: CurrentUser): Promise<string[] | null> {
+  if (isAdminTier(user)) return null; // null = no restriction
+
+  const faculty = await getOwnFaculty(user);
+  if (!faculty) return [];
+
+  const assignments = await prisma.facultyAssignment.findMany({
+    where: { facultyId: faculty.id },
+    select: { subjectOffering: { select: { subjectId: true } } },
+  });
+  return [...new Set(assignments.map((a) => a.subjectOffering.subjectId))];
 }
 
 export async function assertCanActOnOffering(user: CurrentUser, subjectOfferingId: string) {

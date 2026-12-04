@@ -15,6 +15,7 @@ import { CreateAssessmentDialog } from "@/components/academic/create-assessment-
 import { Badge } from "@/components/ui/badge";
 import { BackButton } from "@/components/navigation/back-button";
 import { saveAttendanceMarks } from "./attendance-actions";
+import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
 
 export const metadata = { title: "Subject Offering | MPI ERP" };
 
@@ -36,6 +37,15 @@ export default async function OfferingDetailPage({
   const canManageAssessments = hasPermission(user, PERMISSIONS.ASSESSMENT_CREATE);
 
   const { id } = await params;
+
+  // Faculty (non-admin-tier) can only open offerings they're actually
+  // assigned to -- PLAN.md Phase 6: "Faculty cannot access unassigned
+  // subjects." See lib/academic/faculty-scope.ts.
+  try {
+    await assertCanActOnOffering(user, id);
+  } catch {
+    notFound();
+  }
 
   const offering = await prisma.subjectOffering.findUnique({
     where: { id },

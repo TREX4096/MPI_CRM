@@ -9,10 +9,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { CreateFacultyDialog } from "@/components/academic/create-faculty-dialog";
+import { CreateLoginDialog } from "@/components/academic/create-login-dialog";
 import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
-import { toggleFacultyActive } from "./actions";
+import { toggleFacultyActive, createFacultyLogin } from "./actions";
 
 export const metadata = { title: "Faculty | MPI ERP" };
 
@@ -34,8 +36,8 @@ export default async function FacultyPage() {
           <BackButton />
           <h1 className="mt-1 text-2xl font-semibold">Faculty</h1>
           <p className="text-sm text-muted-foreground">
-            Academic records. Login accounts for faculty come with the Teacher Portal (later
-            phase).
+            Academic records. Create a login to let a faculty member sign in to the Teacher
+            Portal.
           </p>
         </div>
         <CreateFacultyDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
@@ -54,6 +56,7 @@ export default async function FacultyPage() {
               <TableHead>Designation</TableHead>
               <TableHead>Department</TableHead>
               <TableHead>Allocations</TableHead>
+              <TableHead>Login</TableHead>
               <TableHead>Active</TableHead>
             </TableRow>
           </TableHeader>
@@ -67,6 +70,17 @@ export default async function FacultyPage() {
                   {f.department?.name ?? "—"}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{f._count.assignments}</TableCell>
+                <TableCell>
+                  {f.userId ? (
+                    <Badge variant="secondary">Has login</Badge>
+                  ) : (
+                    <CreateLoginDialog
+                      recordId={f.id}
+                      defaultEmail={f.email}
+                      action={createFacultyLogin}
+                    />
+                  )}
+                </TableCell>
                 <TableCell>
                   <ActiveToggle
                     isActive={f.isActive}
