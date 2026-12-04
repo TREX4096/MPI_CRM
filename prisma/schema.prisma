@@ -481,6 +481,14 @@ model Student {
   admissionYear   Int?
   isActive        Boolean @default(true)
 
+  /// The student's own name/contact, independent of whether they have a
+  /// login yet (UserProfile is created separately, later, for the Student
+  /// Portal). Kept here rather than only on UserProfile so the academic
+  /// record is useful on its own from the moment it's created.
+  fullName String
+  email    String?
+  phone    String?
+
   user        UserProfile? @relation(fields: [userId], references: [id])
   institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   programme   Programme    @relation(fields: [programmeId], references: [id])
@@ -505,6 +513,12 @@ model Faculty {
   employeeCode  String
   designation   String?
   isActive      Boolean @default(true)
+
+  /// Same reasoning as Student.fullName -- a real record useful before
+  /// any Teacher Portal login exists (PLAN.md Phase 6).
+  fullName String
+  email    String?
+  phone    String?
 
   user        UserProfile? @relation(fields: [userId], references: [id])
   institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)

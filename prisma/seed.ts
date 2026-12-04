@@ -125,10 +125,10 @@ async function main() {
   // confirmed by the project owner (PROGRESS.md "Open questions" log) --
   // not invented. Left alone on re-run so edits made through the
   // Institution Profile UI are never overwritten.
-  const existingInstitution = await prisma.institution.findFirst();
-  if (!existingInstitution) {
+  let institution = await prisma.institution.findFirst();
+  if (!institution) {
     console.log("\nSeeding institution profile...");
-    await prisma.institution.create({
+    institution = await prisma.institution.create({
       data: {
         legalName: "Magadh Professional Institute",
         shortName: "MPI",
@@ -143,6 +143,48 @@ async function main() {
     });
   } else {
     console.log("\nInstitution profile already exists, skipped.");
+  }
+
+  // Initial programme records straight from MPI's published course list
+  // (PLAN.md section 1.1 / 8.1) -- not invented. PGDM's semester/trimester
+  // term structure is explicitly left unconfirmed per PLAN.md 8.1.
+  console.log("\nSeeding initial programmes...");
+  const PROGRAMME_SEED = [
+    {
+      code: "BBA",
+      name: "Bachelor of Business Administration",
+      programmeType: "UG",
+      durationYears: 3,
+      semesterCount: 6,
+    },
+    {
+      code: "BCA",
+      name: "Bachelor of Computer Applications",
+      programmeType: "UG",
+      durationYears: 3,
+      semesterCount: 6,
+    },
+    {
+      code: "PGDM",
+      name: "Post Graduate Diploma in Management",
+      programmeType: "PG",
+      durationYears: 2,
+      semesterCount: null,
+    },
+  ] as const;
+
+  for (const programme of PROGRAMME_SEED) {
+    const existingProgramme = await prisma.programme.findFirst({
+      where: { institutionId: institution.id, code: programme.code },
+    });
+    if (existingProgramme) {
+      console.log(`  - ${programme.code}: already exists, skipped.`);
+      continue;
+    }
+    await prisma.programme.create({
+      data: { institutionId: institution.id, ...programme },
+    });
+    console.log(`  - ${programme.code}: created.`);
   }
 
   console.log("\nSeed complete.");
