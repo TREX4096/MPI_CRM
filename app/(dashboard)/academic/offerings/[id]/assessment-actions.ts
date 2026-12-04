@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma/client";
 import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { AssessmentCategoryFormSchema, AssessmentFormSchema } from "@/lib/validations/assessment";
+import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -56,6 +57,15 @@ export async function createAssessment(
   formData: FormData,
 ): Promise<SimpleFormState> {
   const user = await requirePermission(PERMISSIONS.ASSESSMENT_CREATE);
+  try {
+    await assertCanActOnOffering(user, offeringId);
+  } catch (error) {
+    return {
+      status: "error",
+      fieldErrors: {},
+      formError: error instanceof Error ? error.message : "Not authorized for this offering.",
+    };
+  }
 
   const parsed = AssessmentFormSchema.safeParse({
     categoryId: formData.get("categoryId"),

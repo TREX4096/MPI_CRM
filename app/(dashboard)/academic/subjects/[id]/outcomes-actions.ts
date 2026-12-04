@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma/client";
 import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { CourseOutcomeFormSchema, MappingCellSchema } from "@/lib/validations/outcome";
+import { assertCanActOnSubject, assertCanActOnCourseOutcome } from "@/lib/academic/faculty-scope";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -18,6 +19,15 @@ export async function createCourseOutcome(
   formData: FormData,
 ): Promise<SimpleFormState> {
   const user = await requirePermission(PERMISSIONS.OBE_CO_MANAGE);
+  try {
+    await assertCanActOnSubject(user, subjectId);
+  } catch (error) {
+    return {
+      status: "error",
+      fieldErrors: {},
+      formError: error instanceof Error ? error.message : "Not authorized for this subject.",
+    };
+  }
 
   const parsed = CourseOutcomeFormSchema.safeParse({
     subjectId,
@@ -66,6 +76,7 @@ async function transitionCourseOutcome(
   action: "submit" | "approve" | "reject",
 ) {
   const user = await requirePermission(PERMISSIONS.OBE_CO_MANAGE);
+  await assertCanActOnCourseOutcome(user, coId);
 
   const nextStatus: "SUBMITTED" | "APPROVED" | "REJECTED" =
     action === "submit" ? "SUBMITTED" : action === "approve" ? "APPROVED" : "REJECTED";
@@ -102,6 +113,7 @@ export async function rejectCourseOutcome(id: string) {
 /** PLAN.md 9.2 "Duplicate into a new draft/version" -- only from an approved CO. */
 export async function createNewCourseOutcomeVersion(previousId: string) {
   const user = await requirePermission(PERMISSIONS.OBE_CO_MANAGE);
+  await assertCanActOnCourseOutcome(user, previousId);
 
   const previous = await prisma.courseOutcome.findUniqueOrThrow({ where: { id: previousId } });
   if (previous.status !== "APPROVED") {

@@ -10,6 +10,7 @@ import {
   QuestionOutcomeMappingFormSchema,
 } from "@/lib/validations/assessment";
 import type { AssessmentParticipationStatus } from "@/lib/generated/prisma/enums";
+import { assertCanActOnAssessment, assertCanActOnQuestion } from "@/lib/academic/faculty-scope";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -22,6 +23,15 @@ export async function createQuestion(
   formData: FormData,
 ): Promise<SimpleFormState> {
   const user = await requirePermission(PERMISSIONS.ASSESSMENT_CREATE);
+  try {
+    await assertCanActOnAssessment(user, assessmentId);
+  } catch (error) {
+    return {
+      status: "error",
+      fieldErrors: {},
+      formError: error instanceof Error ? error.message : "Not authorized for this assessment.",
+    };
+  }
 
   const parsed = QuestionFormSchema.safeParse({
     code: formData.get("code"),
@@ -84,6 +94,15 @@ export async function mapQuestionToOutcome(
   formData: FormData,
 ): Promise<SimpleFormState> {
   const user = await requirePermission(PERMISSIONS.OBE_CO_MANAGE);
+  try {
+    await assertCanActOnQuestion(user, questionId);
+  } catch (error) {
+    return {
+      status: "error",
+      fieldErrors: {},
+      formError: error instanceof Error ? error.message : "Not authorized for this question.",
+    };
+  }
 
   const parsed = QuestionOutcomeMappingFormSchema.safeParse({
     courseOutcomeId: formData.get("courseOutcomeId"),
@@ -179,6 +198,7 @@ export async function saveAssessmentMarks(
   if (!hasPermission(user, PERMISSIONS.MARKS_ENTER)) {
     throw new Error("You do not have permission to enter marks.");
   }
+  await assertCanActOnAssessment(user, assessmentId);
 
   const assessment = await prisma.assessment.findUniqueOrThrow({
     where: { id: assessmentId },

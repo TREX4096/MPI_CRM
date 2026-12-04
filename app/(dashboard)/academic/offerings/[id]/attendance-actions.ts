@@ -9,6 +9,7 @@ import {
   AttendanceStatusFormSchema,
   CreateAttendanceSessionSchema,
 } from "@/lib/validations/attendance";
+import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -60,6 +61,15 @@ export async function createAttendanceSession(
   formData: FormData,
 ): Promise<SimpleFormState> {
   const user = await requirePermission(PERMISSIONS.ATTENDANCE_MARK);
+  try {
+    await assertCanActOnOffering(user, offeringId);
+  } catch (error) {
+    return {
+      status: "error",
+      fieldErrors: {},
+      formError: error instanceof Error ? error.message : "Not authorized for this offering.",
+    };
+  }
 
   const parsed = CreateAttendanceSessionSchema.safeParse({
     sessionDate: formData.get("sessionDate"),
@@ -111,6 +121,7 @@ export async function saveAttendanceMarks(
   formData: FormData,
 ) {
   const user = await requirePermission(PERMISSIONS.ATTENDANCE_MARK);
+  await assertCanActOnOffering(user, offeringId);
 
   const entries: { studentId: string; statusId: string }[] = [];
   for (const [key, value] of formData.entries()) {
