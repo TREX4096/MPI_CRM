@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -77,19 +78,22 @@ export function AppTopbar({
             <span className="hidden text-sm font-medium sm:inline">{user.fullName}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="font-normal">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{user.fullName}</span>
-                <span className="text-xs text-muted-foreground">{user.email}</span>
-                <span className="text-xs text-muted-foreground">
-                  {roleLabels.join(" · ") || "No role assigned"}
-                </span>
-              </div>
-            </DropdownMenuLabel>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="font-normal">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-medium">{user.fullName}</span>
+                  <span className="text-xs text-muted-foreground">{user.email}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {roleLabels.join(" · ") || "No role assigned"}
+                  </span>
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <form action={logout}>
               <DropdownMenuItem
                 variant="destructive"
+                nativeButton
                 render={<button type="submit" className="w-full" />}
               >
                 <LogOut />
