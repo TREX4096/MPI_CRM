@@ -3,6 +3,20 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  ScrollText,
+  Landmark,
+  CalendarRange,
+  GraduationCap,
+  Layers,
+  BookOpen,
+  UserCog,
+  UsersRound,
+} from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -15,7 +29,24 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import type { NavGroup } from "@/lib/permissions/nav";
+import type { NavGroup, NavIconName } from "@/lib/permissions/nav";
+
+// Icon components are resolved here, client-side, by name -- NAV_GROUPS is
+// built in a Server Component and passing the actual icon function
+// references across that boundary isn't allowed (see nav.ts's comment).
+const ICONS: Record<NavIconName, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  building: Building2,
+  users: Users,
+  audit: ScrollText,
+  department: Landmark,
+  calendar: CalendarRange,
+  graduation: GraduationCap,
+  layers: Layers,
+  book: BookOpen,
+  userCog: UserCog,
+  usersRound: UsersRound,
+};
 
 export function AppSidebar({
   navGroups,
@@ -57,6 +88,7 @@ export function AppSidebar({
                 {group.items.map((item) => {
                   const isActive =
                     pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const Icon = ICONS[item.icon];
                   return (
                     <SidebarMenuItem key={item.href}>
                       <SidebarMenuButton
@@ -64,7 +96,7 @@ export function AppSidebar({
                         isActive={isActive}
                         tooltip={item.title}
                       >
-                        <item.icon />
+                        <Icon />
                         <span>{item.title}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

@@ -1,23 +1,31 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  LayoutDashboard,
-  Building2,
-  Users,
-  ScrollText,
-  Landmark,
-  CalendarRange,
-  GraduationCap,
-  Layers,
-  BookOpen,
-  UserCog,
-  UsersRound,
-} from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@/lib/permissions/constants";
+
+/**
+ * A key into the icon map in components/layout/app-sidebar.tsx, not the
+ * icon component itself. NAV_GROUPS is built in a Server Component
+ * (the dashboard layout) and passed to the client AppSidebar -- a plain
+ * string serializes fine across that boundary; a Lucide icon component
+ * (a function reference) does not ("Functions cannot be passed directly
+ * to Client Components"), which only surfaces in an actual production
+ * render, not in `next build`'s static analysis.
+ */
+export type NavIconName =
+  | "dashboard"
+  | "building"
+  | "users"
+  | "audit"
+  | "department"
+  | "calendar"
+  | "graduation"
+  | "layers"
+  | "book"
+  | "userCog"
+  | "usersRound";
 
 export type NavItem = {
   title: string;
   href: string;
-  icon: LucideIcon;
+  icon: NavIconName;
   /** Omit to show to every signed-in user. An array means "any of these". */
   permission?: PermissionCode | PermissionCode[];
 };
@@ -36,7 +44,7 @@ export type NavGroup = {
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    items: [{ title: "Dashboard", href: "/dashboard", icon: LayoutDashboard }],
+    items: [{ title: "Dashboard", href: "/dashboard", icon: "dashboard" }],
   },
   {
     title: "Academic Management",
@@ -44,45 +52,45 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         title: "Departments",
         href: "/academic/departments",
-        icon: Landmark,
+        icon: "department",
         permission: PERMISSIONS.DEPARTMENTS_MANAGE,
       },
       {
         title: "Academic Years",
         href: "/academic/academic-years",
-        icon: CalendarRange,
+        icon: "calendar",
         permission: PERMISSIONS.ACADEMIC_SESSIONS_MANAGE,
       },
       {
         title: "Programmes",
         href: "/academic/programmes",
-        icon: GraduationCap,
+        icon: "graduation",
         // OBE Admin also needs this page open, for its Outcome Framework tab.
         permission: [PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE, PERMISSIONS.OBE_PO_MANAGE],
       },
       {
         title: "Semesters",
         href: "/academic/semesters",
-        icon: Layers,
+        icon: "layers",
         permission: PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
       },
       {
         title: "Subjects",
         href: "/academic/subjects",
-        icon: BookOpen,
+        icon: "book",
         // OBE Admin/Faculty also need this page open, for Course Outcomes/mapping.
         permission: [PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE, PERMISSIONS.OBE_CO_MANAGE],
       },
       {
         title: "Faculty",
         href: "/academic/faculty",
-        icon: UserCog,
+        icon: "userCog",
         permission: PERMISSIONS.FACULTY_MANAGE,
       },
       {
         title: "Students",
         href: "/academic/students",
-        icon: UsersRound,
+        icon: "usersRound",
         permission: PERMISSIONS.STUDENTS_MANAGE,
       },
     ],
@@ -93,19 +101,19 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         title: "Institution Profile",
         href: "/settings/institution",
-        icon: Building2,
+        icon: "building",
         permission: PERMISSIONS.INSTITUTION_MANAGE,
       },
       {
         title: "Administrators",
         href: "/users",
-        icon: Users,
+        icon: "users",
         permission: PERMISSIONS.USERS_READ,
       },
       {
         title: "Audit Log",
         href: "/audit-logs",
-        icon: ScrollText,
+        icon: "audit",
         permission: PERMISSIONS.AUDIT_READ,
       },
     ],
