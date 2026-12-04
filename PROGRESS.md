@@ -91,13 +91,60 @@ Tested against the live Supabase project on 2026-12-04:
   underlying pieces (auth, DAL, nav filtering) are each verified above —
   this is the remaining manual click-through, not a known gap.
 
-## Phase 2 onward — not started
+## Phase 2 — Academic Management — done, tested against the live database
 
-Academic Management, OBE Framework, Assessment, Attendance, Attainment
-Engine, Teacher/Student Portals, Reports, Hardening — per PLAN.md sections
-30.2–30.8. Their Prisma models already exist in `schema.prisma`; no UI or
-business logic has been built for them, and none of their nav items appear
-in the sidebar yet (PLAN.md: "do not build disconnected placeholder pages").
+Built and nav-linked under a new "Academic Management" sidebar group:
+- **Departments** (`/academic/departments`) — CRUD, soft-archive toggle.
+- **Academic Years** (`/academic/academic-years`) + nested **Sessions**
+  (`/academic/academic-years/[id]`) — naming left to the institution, not
+  assumed (PLAN.md 8.3).
+- **Programmes** (`/academic/programmes`) — CRUD. Seeded with BBA/BCA/PGDM
+  from MPI's own published course list (PLAN.md 1.1/8.1); PGDM's semester
+  vs. trimester structure deliberately left unset (unconfirmed, 8.1).
+- **Semesters** + **Class Sections**, managed from a programme's/semester's
+  own detail page (`/academic/programmes/[id]`, `/academic/semesters/[id]`).
+- **Subjects** (`/academic/subjects`) + configurable **Subject Types**
+  (own table, not an enum — "only use types that match MPI's actual
+  curriculum," 8.4). No demo subject data was seeded.
+- **Subject Offerings** (`/academic/offerings/[id]`) — a subject actually
+  run in one session/section; this is where **faculty are assigned** and
+  **students are enrolled**, directly off the subject's own page.
+- **Faculty** and **Students** (`/academic/faculty`, `/academic/students`)
+  — pure academic records for now (no login yet; that's the Teacher/
+  Student Portal phases). Added `fullName`/`email`/`phone` directly to
+  both models — they had no name field of their own before this, only an
+  optional `UserProfile` link that won't exist until those later phases.
+
+Tested against the live Supabase project on 2026-12-04:
+- Migration `20261204152733_add_faculty_student_contact_fields` applied.
+- Seeded BBA, BCA, PGDM programmes (idempotent — skips if already present).
+- `npx tsc --noEmit`, `npm run lint`, `npm run build` all pass clean
+  (20 routes compiled).
+- End-to-end smoke test created and then cleaned up a full real chain:
+  institution → programme → academic year → session → semester → class
+  section → subject → offering → faculty assignment → student enrollment
+  — every relation and unique constraint worked as designed.
+- Not yet done in a real browser: clicking through each page's forms by
+  hand. The underlying Server Actions are each verified via the smoke
+  test above; this is the remaining manual click-through.
+
+Deliberately not built in Phase 2 (kept for later, not a gap):
+- CSV/XLSX subject import/export (PLAN.md 8.5) — the acceptance criteria
+  for Phase 2 (create a programme/semester, add subjects, assign faculty,
+  enrol students, navigate related records) didn't require it, and adding
+  it now would have doubled this phase's scope for a feature that isn't
+  blocking anything yet.
+- Editing/deleting Programmes, Subjects, etc. beyond the active/inactive
+  toggle — PLAN.md 25.2 asks for "safe delete/archive policies," which the
+  toggle satisfies; full edit forms can follow if needed.
+
+## Phase 3 onward — not started
+
+OBE Framework, Assessment, Attendance, Attainment Engine, Teacher/Student
+Portals, Reports, Hardening — per PLAN.md sections 30.3–30.8. Their Prisma
+models already exist in `schema.prisma`; no UI or business logic has been
+built for them, and none of their nav items appear in the sidebar yet
+(PLAN.md: "do not build disconnected placeholder pages").
 
 ## Open questions for MPI (PLAN.md section 38)
 
