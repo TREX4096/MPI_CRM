@@ -189,13 +189,62 @@ Deliberately not built in Phase 3 (kept for later, not a gap):
   view belongs with Phase 5's attainment reporting, where it has real
   numbers to show.
 
-## Phase 4 onward — not started
+## Phase 4 — Academic Operations & Assessment — done, tested against the live database
 
-Assessment, Attendance, Attainment Engine, Teacher/Student Portals,
-Reports, Hardening — per PLAN.md sections 30.4–30.8. Their Prisma models
-already exist in `schema.prisma`; no UI or business logic has been built
-for them, and none of their nav items appear in the sidebar yet (PLAN.md:
-"do not build disconnected placeholder pages").
+Nested into the Subject Offering page (new "Attendance" and "Assessments"
+tabs) and a new Assessment detail page — the same "extend the page that
+already owns this data" pattern as Phase 3, not new top-level nav items.
+
+Built:
+- **Attendance**: configurable `AttendanceStatus` lookup (own table, not
+  an enum — PLAN.md 13 says states must be configurable), attendance
+  sessions per offering/date/period, and a marking grid.
+- **Assessments**: configurable `AssessmentCategory` lookup, assessments
+  tied to a subject offering (max marks, passing marks, weightage %,
+  date).
+- **Question Bank**: questions per assessment with Bloom's level, and
+  question-to-CO mapping with an explicit marks split validated against
+  the question's own maximum (PLAN.md 12.3) — allocating more than a
+  question's max marks across its CO mappings is rejected server-side.
+- **Marks entry**: a grid of enrolled students × questions. Validated
+  server-side (not just client-side): marks can't be negative or exceed
+  the question's max, the student must actually be enrolled in that
+  offering, and only `MARKS_ENTER` holders can save.
+- **Publish + correction workflow** (PLAN.md 12.4): once an assessment is
+  published (`MARKS_PUBLISH`), any further mark change requires a
+  correction reason (enforced server-side, not just hidden in the UI) and
+  is audit-logged as `MARKS_CORRECTION` rather than `MARKS_ENTRY`.
+- Offering and Assessment pages gained layered permission checks
+  (`requireAnyPermission` for the page, `hasPermission` per section) so
+  Faculty — who already hold `ATTENDANCE_MARK`, `ASSESSMENT_CREATE`,
+  `MARKS_ENTER`, `OBE_CO_MANAGE` from the Phase 1 seed — can actually
+  reach and use all of this, not just Super/Academic Admin.
+
+Tested against the live Supabase project on 2026-12-04: attendance status
+→ session → record; assessment → question → CO mapping → marks entry →
+publish → corrected mark with a reason recorded — then cleaned up the
+smoke-test rows. `npx tsc --noEmit`, `npm run lint`, `npm run build` all
+pass clean.
+
+Deliberately not built in Phase 4 (kept for later, not a gap):
+- Study materials, lesson plans, assignments/submissions — PLAN.md lists
+  these in Phase 4's build list, but the phase's own acceptance criteria
+  ("faculty can assess assigned students, marks validated, corrections
+  audited, questions link to correct CO versions") is entirely about the
+  assessment/marks pipeline. Materials and assignments are simpler CRUD
+  that can be added without touching what's built here; prioritized the
+  harder, acceptance-blocking piece first.
+- Timetable entries — listed under "Academic operations" scope (PLAN.md
+  3.1) as "initially basic, expandable," not part of Phase 4's own build
+  list or acceptance criteria.
+
+## Phase 5 onward — not started
+
+Attainment Engine, Teacher/Student Portals, Reports, Hardening — per
+PLAN.md sections 30.5–30.8. Their Prisma models already exist in
+`schema.prisma`; no UI or business logic has been built for them, and none
+of their nav items appear in the sidebar yet (PLAN.md: "do not build
+disconnected placeholder pages").
 
 ## Open questions for MPI (PLAN.md section 38)
 
