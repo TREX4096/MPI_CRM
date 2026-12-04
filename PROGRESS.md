@@ -238,13 +238,71 @@ Deliberately not built in Phase 4 (kept for later, not a gap):
   3.1) as "initially basic, expandable," not part of Phase 4's own build
   list or acceptance criteria.
 
-## Phase 5 onward — not started
+## Phase 5 — Attainment Engine — done, tested against the live database
 
-Attainment Engine, Teacher/Student Portals, Reports, Hardening — per
-PLAN.md sections 30.5–30.8. Their Prisma models already exist in
-`schema.prisma`; no UI or business logic has been built for them, and none
-of their nav items appear in the sidebar yet (PLAN.md: "do not build
-disconnected placeholder pages").
+Built with the project owner's explicit go-ahead to use PLAN.md's own
+illustrative formulas (70/60/50% level boundaries, 80/20 direct/indirect
+split), clearly labeled everywhere as provisional pending MPI approval —
+not silently invented. Per the plan's own instruction, the engine is a
+pure, UI-independent module with unit tests, not logic embedded in
+components (PLAN.md 14).
+
+Built:
+- **`lib/attainment/engine.ts`** — pure functions: CO achievement % (14.2),
+  PO/PSO weighted aggregation (15.1's `PO_j = SUM(CO_i x M_ij)/SUM(M_ij)`),
+  final direct/indirect combination (15.3). No database access, no
+  framework dependency — the same functions run in a unit test or a
+  Server Action. 8 Vitest tests verify it against hand-calculated
+  examples, directly satisfying the Phase 5 acceptance criterion.
+- **Attainment Policy**: versioned per programme
+  (`AttainmentPolicy` → `AttainmentPolicyVersion`), pre-filled with the
+  illustrative defaults but fully editable, draft until explicitly
+  approved. New "Attainment Policy" section, Programme page's new
+  "Attainment" tab.
+- **CO Direct Attainment**: calculates every *approved* course outcome of
+  a subject against one session's real marks, pulling the programme's
+  approved policy. New "Attainment" tab, Subject page.
+- **PO/PSO Direct Attainment**: aggregates across every calculated CO
+  mapped to each PO/PSO — a CO that hasn't been calculated yet is skipped,
+  never assumed to be zero. New "Attainment" tab, Programme page.
+- **Provenance and non-destructive recalculation**: every calculation is
+  its own `AttainmentCalculationRun`; recalculating marks the *older* runs
+  `isStale` rather than overwriting their numbers (PLAN.md 14.4's
+  "Never silently overwrite a published attainment record"), and every
+  result carries an independent approval state plus which policy
+  version/formula produced it.
+
+Tested against the live Supabase project on 2026-12-04: 10 students (7
+scoring 75%, 3 scoring 40%) against a 60% threshold produced exactly the
+70% / Level 3 result PLAN.md's own illustrative example describes, and PO
+aggregation over that CO reproduced the same 70% — then cleaned up the
+smoke-test rows. `npx tsc --noEmit`, `npm run lint`, `npx vitest run`,
+`npm run build` all pass clean.
+
+Deliberately not built in Phase 5 (kept for later, not a gap):
+- **Indirect attainment** — structurally supported (the engine accepts an
+  indirect percentage and falls back to direct-only when none exists) but
+  has no real data source yet; indirect attainment comes from Feedback
+  surveys (PLAN.md section 16), which isn't built. Final = Direct for
+  every result right now, honestly, rather than fabricating an indirect
+  number.
+- **Justification, Proposed Planning, Completion Reports** (PLAN.md 17) —
+  these follow Feedback in the plan's own ordering and make most sense
+  once there's indirect data and a published attainment baseline to react
+  to; deferred rather than built as a disconnected stub.
+- **Credit-weighted programme-level PO aggregation** (PLAN.md 15.2's
+  "possible factors" like subject credits) — the base 15.1 formula
+  already aggregates across every mapped CO regardless of subject, which
+  is what's built; the more advanced credit-weighting is explicitly an
+  MPI-approval item (section 38), not assumed.
+
+## Phase 6 onward — not started
+
+Teacher/Student Portals, Reports, Hardening — per PLAN.md sections
+30.6–30.8. Their Prisma models already exist in `schema.prisma`; no UI or
+business logic has been built for them, and none of their nav items appear
+in the sidebar yet (PLAN.md: "do not build disconnected placeholder
+pages").
 
 ## Open questions for MPI (PLAN.md section 38)
 
