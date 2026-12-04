@@ -1,0 +1,1391 @@
+// MPI Academic & OBE ERP — Prisma schema.
+// See PLAN.md section 25 for the architecture this file implements.
+//
+// Design rules followed throughout (PLAN.md 25.2 / 25.3):
+// - String UUID primary keys (`id String @id @default(uuid())`).
+// - Every model carries createdAt/updatedAt.
+// - Decimal (never Float) for marks, percentages and weighted calculations.
+// - Configurable classification (subject types, attendance states, assessment
+//   categories, attainment policy) is modeled as its own table, not a hardcoded
+//   enum, so MPI's actual policy can be entered without a migration.
+// - Enums are used only for small, structurally-fixed sets whose meaning is
+//   baked into application logic (approval lifecycle stages, Bloom's six
+//   levels as calculation inputs, CO/PO mapping strength 0-3).
+// - Nothing here is seeded with invented institutional data (syllabus, CO/PO
+//   text, attainment thresholds) — see PLAN.md section 38.
+//
+// Scope note: Phase 1 (this build) only wires up CRUD/UI for the identity &
+// permissions group plus a minimal Institution profile. Every other model
+// group is defined now (architecture/schema deliverable for Phase 0) so the
+// relations are consistent from the start, but their UI/business logic lands
+// in Phases 2-7 per PLAN.md section 30.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Shared enums
+// ---------------------------------------------------------------------------
+
+/// Lifecycle used by CO/PO/PSO/mapping/attainment approval workflows (PLAN 9.3).
+enum OutcomeStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum SessionStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum UserAccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+/// Fixed participation categories for a student's mark entry (PLAN 12.4).
+/// How each category is *treated* in attainment math is configurable via
+/// AttainmentPolicyVersion — the categories themselves are not.
+enum AssessmentParticipationStatus {
+  PRESENT
+  ABSENT
+  EXEMPTED
+  NOT_ASSESSED
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// The six Bloom's Taxonomy cognitive levels (PLAN section 18). Fixed by
+/// definition, used directly in attainment/analysis calculations.
+enum BloomLevel {
+  REMEMBER
+  UNDERSTAND
+  APPLY
+  ANALYSE
+  EVALUATE
+  CREATE
+}
+
+/// Entity types an ApprovalRequest can attach to. Deliberately explicit
+/// rather than a free-form polymorphic relation (PLAN 25.2 warns against
+/// unvalidated polymorphism) — the application layer is responsible for
+/// resolving entityId against the matching table for this type.
+enum ApprovableEntityType {
+  COURSE_OUTCOME
+  PROGRAMME_OUTCOME
+  PROGRAMME_SPECIFIC_OUTCOME
+  CO_PO_MAP
+  CO_PSO_MAP
+  ASSESSMENT
+  ATTAINMENT_CALCULATION_RUN
+  JUSTIFICATION
+  IMPROVEMENT_PLAN
+  COMPLETION_EVIDENCE
+  ATTENDANCE_CORRECTION
+  MARKS_CORRECTION
+}
+
+// ---------------------------------------------------------------------------
+// Identity and permissions (PLAN 25.1, section 5)
+// ---------------------------------------------------------------------------
+
+/// Application profile linked 1:1 to a Supabase Auth user. Supabase owns
+/// credentials; this table owns academic identity, roles and status.
+model UserProfile {
+  id             String            @id @default(uuid())
+  supabaseUserId String            @unique
+  email          String            @unique
+  fullName       String
+  phone          String?
+  status         UserAccountStatus @default(ACTIVE)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  roleAssignments  UserRoleAssignment[]
+  departmentScopes UserDepartmentScope[]
+
+  facultyProfile Faculty?
+  studentProfile Student?
+
+  createdCourseOutcomes   CourseOutcome[]            @relation("COCreatedBy")
+  approvedCourseOutcomes  CourseOutcome[]            @relation("COApprovedBy")
+  createdAssessments      Assessment[]               @relation("AssessmentCreatedBy")
+  enteredStudentMarks     StudentQuestionMark[]      @relation("MarkEnteredBy")
+  attendanceMarkedBy      AttendanceRecord[]         @relation("AttendanceMarkedBy")
+  calculationsRun         AttainmentCalculationRun[] @relation("CalculationRunBy")
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  approvalEventsActedBy   ApprovalEvent[]            @relation("ApprovalActedBy")
+  approvalRequestsRaised  ApprovalRequest[]          @relation("ApprovalRequestedBy")
+  uploadedFiles           StoredFile[]               @relation("FileUploadedBy")
+  generatedReports        GeneratedReport[]          @relation("ReportGeneratedBy")
+  feedbackResponses       FeedbackResponse[]
+  justificationsAuthored  Justification[]            @relation("JustificationFaculty")
+  justificationsReviewed  Justification[]            @relation("JustificationHod")
+  improvementActionsOwned ImprovementAction[]        @relation("ImprovementResponsible")
+
+  @@index([status])
+}
+
+model Role {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  name        String
+  description String?
+  isSystem    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  permissions RolePermission[]
+  assignments UserRoleAssignment[]
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([roleId, permissionId])
+}
+
+/// A user may hold a role globally, or scoped to one department (HOD/Faculty).
+model UserRoleAssignment {
+  id           String  @id @default(uuid())
+  userId       String
+  roleId       String
+  departmentId String?
+
+  user       UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, roleId, departmentId])
+  @@index([userId])
+}
+
+/// Explicit department-level data scoping independent of role (e.g. a
+/// Principal with institution-wide scope vs a HOD scoped to one department).
+model UserDepartmentScope {
+  id           String @id @default(uuid())
+  userId       String
+  departmentId String
+
+  user       UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department  @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, departmentId])
+}
+
+// ---------------------------------------------------------------------------
+// Institution and academics (PLAN 25.1, section 8)
+// ---------------------------------------------------------------------------
+
+model Institution {
+  id                String  @id @default(uuid())
+  legalName         String
+  shortName         String
+  websiteUrl        String?
+  logoFileId        String? @unique
+  affiliation       String?
+  approvalBody      String?
+  address           String?
+  contactEmail      String?
+  contactPhone      String?
+  establishedYear   Int?
+  brandPrimaryHex   String?
+  brandSecondaryHex String?
+  brandAccentHex    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  logoFile       StoredFile?     @relation(fields: [logoFileId], references: [id])
+  departments    Department[]
+  programmes     Programme[]
+  academicYears  AcademicYear[]
+  students       Student[]
+  faculty        Faculty[]
+  systemSettings SystemSetting[]
+  auditLogs      AuditLog[]
+}
+
+model Department {
+  id            String  @id @default(uuid())
+  institutionId String
+  code          String
+  name          String
+  isActive      Boolean @default(true)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  programmes       Programme[]
+  subjects         Subject[]
+  roleAssignments  UserRoleAssignment[]
+  departmentScopes UserDepartmentScope[]
+  faculty          Faculty[]
+
+  @@unique([institutionId, code])
+}
+
+model AcademicYear {
+  id            String        @id @default(uuid())
+  institutionId String
+  label         String
+  startDate     DateTime
+  endDate       DateTime
+  status        SessionStatus @default(PLANNED)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions AcademicSession[]
+
+  @@unique([institutionId, label])
+}
+
+/// A named academic session/term inside an academic year. Naming convention
+/// (e.g. "Odd 2026", "Jan-June 2026") is MPI's to configure — not hardcoded.
+model AcademicSession {
+  id             String        @id @default(uuid())
+  academicYearId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  admissionYear  Int?
+  status         SessionStatus @default(PLANNED)
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  semesters                Semester[]
+  outcomeFrameworkVersions OutcomeFrameworkVersion[]
+  courseOutcomes           CourseOutcome[]
+  attainmentPolicyVersions AttainmentPolicyVersion[]
+  subjectOfferings         SubjectOffering[]
+
+  @@unique([academicYearId, name])
+}
+
+model Programme {
+  id            String  @id @default(uuid())
+  institutionId String
+  departmentId  String?
+  code          String
+  name          String
+  programmeType String // e.g. "UG", "PG" — free text, MPI's own classification
+  award         String?
+  durationYears Int?
+  semesterCount Int?
+  regulations   String?
+  isActive      Boolean @default(true)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  department  Department? @relation(fields: [departmentId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions                  ProgrammeVersion[]
+  semesters                 Semester[]
+  subjects                  Subject[]
+  students                  Student[]
+  outcomeFrameworkVersions  OutcomeFrameworkVersion[]
+  programmeOutcomes         ProgrammeOutcome[]
+  programmeSpecificOutcomes ProgrammeSpecificOutcome[]
+  attainmentPolicies        AttainmentPolicy[]
+  poAttainmentResults       POAttainmentResult[]
+  psoAttainmentResults      PSOAttainmentResult[]
+  feedbackForms             FeedbackForm[]
+
+  @@unique([institutionId, code])
+}
+
+/// Captures a specific approved curriculum revision of a programme, so
+/// historical cohorts remain tied to the structure they actually studied.
+model ProgrammeVersion {
+  id            String    @id @default(uuid())
+  programmeId   String
+  versionLabel  String
+  effectiveFrom DateTime?
+  isActive      Boolean   @default(true)
+
+  programme Programme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([programmeId, versionLabel])
+}
+
+model Semester {
+  id          String  @id @default(uuid())
+  programmeId String
+  sessionId   String
+  number      Int
+  name        String?
+
+  programme Programme       @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  session   AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classSections      ClassSection[]
+  subjects           Subject[]
+  studentEnrollments StudentEnrollment[]
+
+  @@unique([programmeId, sessionId, number])
+}
+
+model ClassSection {
+  id         String @id @default(uuid())
+  semesterId String
+  name       String // e.g. "A", "B"
+
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollments        StudentEnrollment[]
+  attendanceSessions AttendanceSession[]
+  timetableEntries   TimetableEntry[]
+  subjectOfferings   SubjectOffering[]
+
+  @@unique([semesterId, name])
+}
+
+/// Configurable subject classification (Core/Elective/Practical/...) —
+/// kept as its own table per PLAN 8.4 rather than an enum, so only MPI's
+/// actual curriculum categories are ever used.
+model SubjectType {
+  id   String @id @default(uuid())
+  code String @unique
+  name String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subjects Subject[]
+}
+
+model Subject {
+  id             String   @id @default(uuid())
+  programmeId    String
+  departmentId   String?
+  semesterId     String?
+  subjectTypeId  String?
+  code           String
+  name           String
+  credits        Decimal? @db.Decimal(4, 2)
+  lectureHours   Int?
+  tutorialHours  Int?
+  practicalHours Int?
+  isActive       Boolean  @default(true)
+
+  programme   Programme    @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  department  Department?  @relation(fields: [departmentId], references: [id])
+  semester    Semester?    @relation(fields: [semesterId], references: [id])
+  subjectType SubjectType? @relation(fields: [subjectTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  offerings        SubjectOffering[]
+  courseOutcomes   CourseOutcome[]
+  lessonPlans      LessonPlan[]
+  studyMaterials   StudyMaterial[]
+  questions        Question[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([programmeId, code])
+}
+
+/// A subject as actually run in one session/section — the concrete entity
+/// that faculty are assigned to and students are enrolled against.
+model SubjectOffering {
+  id        String  @id @default(uuid())
+  subjectId String
+  sessionId String
+  sectionId String?
+
+  subject Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  session AcademicSession @relation(fields: [sessionId], references: [id])
+  section ClassSection?   @relation(fields: [sectionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  facultyAssignments FacultyAssignment[]
+  studentEnrollments StudentEnrollment[]
+  assessments        Assessment[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([subjectId, sessionId, sectionId])
+}
+
+model Student {
+  id              String  @id @default(uuid())
+  userId          String? @unique
+  institutionId   String
+  programmeId     String
+  admissionNumber String
+  rollNumber      String?
+  admissionYear   Int?
+  isActive        Boolean @default(true)
+
+  user        UserProfile? @relation(fields: [userId], references: [id])
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  programme   Programme    @relation(fields: [programmeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollments           StudentEnrollment[]
+  studentAssessments    StudentAssessment[]
+  attendanceRecords     AttendanceRecord[]
+  assignmentSubmissions AssignmentSubmission[]
+  feedbackResponses     FeedbackResponse[]
+
+  @@unique([institutionId, admissionNumber])
+}
+
+model Faculty {
+  id            String  @id @default(uuid())
+  userId        String? @unique
+  institutionId String
+  departmentId  String?
+  employeeCode  String
+  designation   String?
+  isActive      Boolean @default(true)
+
+  user        UserProfile? @relation(fields: [userId], references: [id])
+  institution Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  department  Department?  @relation(fields: [departmentId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignments FacultyAssignment[]
+  lessonPlans LessonPlan[]        @relation("LessonPlanFaculty")
+
+  @@unique([institutionId, employeeCode])
+}
+
+model StudentEnrollment {
+  id                String  @id @default(uuid())
+  studentId         String
+  semesterId        String
+  sectionId         String?
+  subjectOfferingId String
+
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  semester        Semester        @relation(fields: [semesterId], references: [id])
+  section         ClassSection?   @relation(fields: [sectionId], references: [id])
+  subjectOffering SubjectOffering @relation(fields: [subjectOfferingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, subjectOfferingId])
+}
+
+model FacultyAssignment {
+  id                String @id @default(uuid())
+  facultyId         String
+  subjectOfferingId String
+  role              String @default("PRIMARY") // e.g. PRIMARY, CO_FACULTY
+
+  faculty         Faculty         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  subjectOffering SubjectOffering @relation(fields: [subjectOfferingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([facultyId, subjectOfferingId, role])
+}
+
+// ---------------------------------------------------------------------------
+// OBE framework (PLAN 25.1, sections 9-11, 18)
+// ---------------------------------------------------------------------------
+
+/// Versions a programme's approved PO/PSO outcome set over time.
+model OutcomeFrameworkVersion {
+  id               String        @id @default(uuid())
+  programmeId      String
+  sessionId        String?
+  versionLabel     String
+  status           OutcomeStatus @default(DRAFT)
+  approvedByUserId String?
+  approvedAt       DateTime?
+
+  programme Programme        @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  session   AcademicSession? @relation(fields: [sessionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  programmeOutcomes         ProgrammeOutcome[]
+  programmeSpecificOutcomes ProgrammeSpecificOutcome[]
+
+  @@unique([programmeId, versionLabel])
+}
+
+model CourseOutcome {
+  id                String        @id @default(uuid())
+  subjectId         String
+  sessionId         String?
+  code              String
+  description       String
+  bloomLevel        BloomLevel?
+  version           Int           @default(1)
+  status            OutcomeStatus @default(DRAFT)
+  previousVersionId String?       @unique
+  createdByUserId   String
+  approvedByUserId  String?
+  approvedAt        DateTime?
+
+  subject         Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  session         AcademicSession? @relation(fields: [sessionId], references: [id])
+  previousVersion CourseOutcome?   @relation("COVersionHistory", fields: [previousVersionId], references: [id])
+  nextVersion     CourseOutcome?   @relation("COVersionHistory")
+  createdBy       UserProfile      @relation("COCreatedBy", fields: [createdByUserId], references: [id])
+  approvedBy      UserProfile?     @relation("COApprovedBy", fields: [approvedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  poMappings           COPOMap[]
+  psoMappings          COPSOMap[]
+  questionMappings     QuestionOutcomeMapping[]
+  assessmentComponents AssessmentComponent[]
+  coAttainmentResults  COAttainmentResult[]
+  justifications       Justification[]
+
+  @@unique([subjectId, version, code])
+}
+
+model ProgrammeOutcome {
+  id                 String        @id @default(uuid())
+  programmeId        String
+  frameworkVersionId String
+  code               String
+  description        String
+  status             OutcomeStatus @default(DRAFT)
+  approvedByUserId   String?
+  approvedAt         DateTime?
+
+  programme        Programme               @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  frameworkVersion OutcomeFrameworkVersion @relation(fields: [frameworkVersionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  coMappings        COPOMap[]
+  attainmentResults POAttainmentResult[]
+  justifications    Justification[]
+
+  @@unique([programmeId, frameworkVersionId, code])
+}
+
+model ProgrammeSpecificOutcome {
+  id                 String        @id @default(uuid())
+  programmeId        String
+  frameworkVersionId String
+  code               String
+  description        String
+  status             OutcomeStatus @default(DRAFT)
+  approvedByUserId   String?
+  approvedAt         DateTime?
+
+  programme        Programme               @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  frameworkVersion OutcomeFrameworkVersion @relation(fields: [frameworkVersionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  coMappings        COPSOMap[]
+  attainmentResults PSOAttainmentResult[]
+  justifications    Justification[]
+
+  @@unique([programmeId, frameworkVersionId, code])
+}
+
+/// Mapping strength is 0-3 (PLAN 11.1): 0 none, 1 low, 2 medium, 3 high.
+/// Validated by the application layer, not a DB check constraint.
+model COPOMap {
+  id                 String @id @default(uuid())
+  courseOutcomeId    String
+  programmeOutcomeId String
+  strength           Int
+
+  courseOutcome    CourseOutcome    @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+  programmeOutcome ProgrammeOutcome @relation(fields: [programmeOutcomeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseOutcomeId, programmeOutcomeId])
+}
+
+model COPSOMap {
+  id                         String @id @default(uuid())
+  courseOutcomeId            String
+  programmeSpecificOutcomeId String
+  strength                   Int
+
+  courseOutcome            CourseOutcome            @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+  programmeSpecificOutcome ProgrammeSpecificOutcome @relation(fields: [programmeSpecificOutcomeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([courseOutcomeId, programmeSpecificOutcomeId])
+}
+
+// ---------------------------------------------------------------------------
+// Assessment and question bank (PLAN 25.1, section 12)
+// ---------------------------------------------------------------------------
+
+/// Configurable assessment categories (PLAN 12.1) — not a hardcoded enum.
+model AssessmentCategory {
+  id       String  @id @default(uuid())
+  code     String  @unique
+  name     String
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assessments Assessment[]
+}
+
+model Assessment {
+  id                String        @id @default(uuid())
+  subjectOfferingId String
+  categoryId        String
+  name              String
+  maxMarks          Decimal       @db.Decimal(6, 2)
+  passingMarks      Decimal?      @db.Decimal(6, 2)
+  weightagePercent  Decimal?      @db.Decimal(5, 2)
+  assessmentDate    DateTime?
+  status            OutcomeStatus @default(DRAFT)
+  createdByUserId   String
+
+  subjectOffering SubjectOffering    @relation(fields: [subjectOfferingId], references: [id], onDelete: Cascade)
+  category        AssessmentCategory @relation(fields: [categoryId], references: [id])
+  createdBy       UserProfile        @relation("AssessmentCreatedBy", fields: [createdByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  components         AssessmentComponent[]
+  questions          Question[]
+  studentAssessments StudentAssessment[]
+  assignments        Assignment[]
+}
+
+/// Links an assessment's contribution to a specific CO, with its own weight.
+model AssessmentComponent {
+  id              String   @id @default(uuid())
+  assessmentId    String
+  courseOutcomeId String
+  weightPercent   Decimal? @db.Decimal(5, 2)
+
+  assessment    Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  courseOutcome CourseOutcome @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([assessmentId, courseOutcomeId])
+}
+
+model Question {
+  id              String      @id @default(uuid())
+  subjectId       String
+  assessmentId    String?
+  code            String
+  text            String
+  questionType    String?
+  maxMarks        Decimal     @db.Decimal(6, 2)
+  bloomLevel      BloomLevel?
+  difficulty      String?
+  createdByUserId String?
+
+  subject    Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  assessment Assessment? @relation(fields: [assessmentId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outcomeMappings      QuestionOutcomeMapping[]
+  studentQuestionMarks StudentQuestionMark[]
+
+  @@unique([subjectId, code])
+}
+
+/// Many-to-many question-to-CO mapping with an explicit marks split so
+/// allocated marks can be validated against the question's total (PLAN 12.3).
+model QuestionOutcomeMapping {
+  id              String  @id @default(uuid())
+  questionId      String
+  courseOutcomeId String
+  allocatedMarks  Decimal @db.Decimal(6, 2)
+
+  question      Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  courseOutcome CourseOutcome @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([questionId, courseOutcomeId])
+}
+
+/// A student's participation record for one assessment (header row);
+/// per-question marks live in StudentQuestionMark.
+model StudentAssessment {
+  id           String                        @id @default(uuid())
+  studentId    String
+  assessmentId String
+  status       AssessmentParticipationStatus @default(NOT_ASSESSED)
+  totalMarks   Decimal?                      @db.Decimal(6, 2)
+
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questionMarks StudentQuestionMark[]
+
+  @@unique([studentId, assessmentId])
+}
+
+model StudentQuestionMark {
+  id                  String  @id @default(uuid())
+  studentAssessmentId String
+  questionId          String
+  marksObtained       Decimal @db.Decimal(6, 2)
+  evaluatorUserId     String
+  correctionReason    String?
+
+  studentAssessment StudentAssessment @relation(fields: [studentAssessmentId], references: [id], onDelete: Cascade)
+  question          Question          @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  evaluator         UserProfile       @relation("MarkEnteredBy", fields: [evaluatorUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentAssessmentId, questionId])
+}
+
+model Assignment {
+  id           String    @id @default(uuid())
+  assessmentId String?
+  title        String
+  description  String?
+  dueDate      DateTime?
+
+  assessment Assessment? @relation(fields: [assessmentId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  submissions AssignmentSubmission[]
+}
+
+model AssignmentSubmission {
+  id            String   @id @default(uuid())
+  assignmentId  String
+  studentId     String
+  fileId        String?
+  submittedAt   DateTime @default(now())
+  marksObtained Decimal? @db.Decimal(6, 2)
+  feedback      String?
+
+  assignment Assignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  file       StoredFile? @relation(fields: [fileId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([assignmentId, studentId])
+}
+
+// ---------------------------------------------------------------------------
+// Attendance and learning resources (PLAN 25.1, section 13)
+// ---------------------------------------------------------------------------
+
+/// Configurable attendance states (PLAN 13) — own table, not an enum.
+model AttendanceStatus {
+  id              String  @id @default(uuid())
+  code            String  @unique
+  name            String
+  countsAsPresent Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  records AttendanceRecord[]
+}
+
+model AttendanceSession {
+  id                String   @id @default(uuid())
+  subjectOfferingId String
+  sectionId         String?
+  sessionDate       DateTime
+  periodLabel       String?
+
+  subjectOffering SubjectOffering @relation(fields: [subjectOfferingId], references: [id], onDelete: Cascade)
+  section         ClassSection?   @relation(fields: [sectionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  records AttendanceRecord[]
+
+  @@unique([subjectOfferingId, sessionDate, periodLabel])
+}
+
+model AttendanceRecord {
+  id                  String  @id @default(uuid())
+  attendanceSessionId String
+  studentId           String
+  statusId            String
+  markedByUserId      String
+  correctionReason    String?
+  correctionApproved  Boolean @default(false)
+
+  attendanceSession AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  student           Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status            AttendanceStatus  @relation(fields: [statusId], references: [id])
+  markedBy          UserProfile       @relation("AttendanceMarkedBy", fields: [markedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([attendanceSessionId, studentId])
+}
+
+model StudyMaterial {
+  id        String  @id @default(uuid())
+  subjectId String
+  title     String
+  fileId    String?
+
+  subject Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  file    StoredFile? @relation(fields: [fileId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model LessonPlan {
+  id        String  @id @default(uuid())
+  subjectId String
+  facultyId String
+  title     String
+  content   String?
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  faculty Faculty @relation("LessonPlanFaculty", fields: [facultyId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TimetableEntry {
+  id        String @id @default(uuid())
+  sectionId String
+  subjectId String
+  dayOfWeek Int // 0-6
+  startTime String // "HH:mm"
+  endTime   String // "HH:mm"
+
+  section ClassSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject Subject      @relation(fields: [subjectId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sectionId, dayOfWeek, startTime])
+}
+
+// ---------------------------------------------------------------------------
+// Attainment engine (PLAN 25.1, sections 14-15)
+// ---------------------------------------------------------------------------
+
+model AttainmentPolicy {
+  id          String  @id @default(uuid())
+  programmeId String?
+  name        String
+  isActive    Boolean @default(true)
+
+  programme Programme? @relation(fields: [programmeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions AttainmentPolicyVersion[]
+}
+
+/// A frozen, approved configuration of the attainment formula (PLAN 14.1).
+/// Stored as structured JSON because the exact fields (thresholds, weights,
+/// absent/exempted treatment, rounding) are MPI policy, not fixed by code.
+model AttainmentPolicyVersion {
+  id                 String        @id @default(uuid())
+  attainmentPolicyId String
+  sessionId          String?
+  versionLabel       String
+  config             Json
+  status             OutcomeStatus @default(DRAFT)
+  approvedByUserId   String?
+  approvedAt         DateTime?
+
+  attainmentPolicy AttainmentPolicy @relation(fields: [attainmentPolicyId], references: [id], onDelete: Cascade)
+  session          AcademicSession? @relation(fields: [sessionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  calculationRuns AttainmentCalculationRun[]
+
+  @@unique([attainmentPolicyId, versionLabel])
+}
+
+/// One reproducible execution of the attainment engine. Every result row
+/// links back to the exact run that produced it (PLAN 14.4).
+model AttainmentCalculationRun {
+  id                        String  @id @default(uuid())
+  attainmentPolicyVersionId String
+  calculatedByUserId        String
+  formulaVersion            String
+  isStale                   Boolean @default(false)
+
+  attainmentPolicyVersion AttainmentPolicyVersion @relation(fields: [attainmentPolicyVersionId], references: [id])
+  calculatedBy            UserProfile             @relation("CalculationRunBy", fields: [calculatedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sourceRecords AttainmentSourceRecord[]
+  coResults     COAttainmentResult[]
+  poResults     POAttainmentResult[]
+  psoResults    PSOAttainmentResult[]
+}
+
+/// Provenance: exactly which upstream records fed a calculation run, so a
+/// published result's inputs can be audited (PLAN 14.4).
+model AttainmentSourceRecord {
+  id         String @id @default(uuid())
+  runId      String
+  entityType String
+  entityId   String
+
+  run AttainmentCalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([runId])
+  @@index([entityType, entityId])
+}
+
+model COAttainmentResult {
+  id                 String                @id @default(uuid())
+  runId              String
+  courseOutcomeId    String
+  achievementPercent Decimal               @db.Decimal(5, 2)
+  attainmentLevel    Int
+  approvalState      ApprovalRequestStatus @default(PENDING)
+
+  run           AttainmentCalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  courseOutcome CourseOutcome            @relation(fields: [courseOutcomeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([runId, courseOutcomeId])
+}
+
+model POAttainmentResult {
+  id                 String                @id @default(uuid())
+  runId              String
+  programmeOutcomeId String
+  programmeId        String
+  directValue        Decimal?              @db.Decimal(5, 2)
+  indirectValue      Decimal?              @db.Decimal(5, 2)
+  finalValue         Decimal               @db.Decimal(5, 2)
+  approvalState      ApprovalRequestStatus @default(PENDING)
+
+  run              AttainmentCalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  programmeOutcome ProgrammeOutcome         @relation(fields: [programmeOutcomeId], references: [id])
+  programme        Programme                @relation(fields: [programmeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([runId, programmeOutcomeId])
+}
+
+model PSOAttainmentResult {
+  id                         String                @id @default(uuid())
+  runId                      String
+  programmeSpecificOutcomeId String
+  programmeId                String
+  directValue                Decimal?              @db.Decimal(5, 2)
+  indirectValue              Decimal?              @db.Decimal(5, 2)
+  finalValue                 Decimal               @db.Decimal(5, 2)
+  approvalState              ApprovalRequestStatus @default(PENDING)
+
+  run                      AttainmentCalculationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  programmeSpecificOutcome ProgrammeSpecificOutcome @relation(fields: [programmeSpecificOutcomeId], references: [id])
+  programme                Programme                @relation(fields: [programmeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([runId, programmeSpecificOutcomeId])
+}
+
+// ---------------------------------------------------------------------------
+// Feedback and indirect assessment (PLAN 25.1, section 16)
+// ---------------------------------------------------------------------------
+
+model FeedbackForm {
+  id          String    @id @default(uuid())
+  programmeId String?
+  title       String
+  description String?
+  isAnonymous Boolean   @default(false)
+  opensAt     DateTime?
+  closesAt    DateTime?
+
+  programme Programme? @relation(fields: [programmeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions FeedbackQuestion[]
+  responses FeedbackResponse[]
+}
+
+model FeedbackQuestion {
+  id     String @id @default(uuid())
+  formId String
+  text   String
+  type   String // e.g. "rating", "text" — kept free-form, see PLAN 16
+
+  form FeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  options FeedbackOption[]
+  answers FeedbackAnswer[]
+}
+
+model FeedbackOption {
+  id         String @id @default(uuid())
+  questionId String
+  label      String
+  value      Int?
+
+  question FeedbackQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  answers FeedbackAnswer[]
+}
+
+model FeedbackResponse {
+  id           String   @id @default(uuid())
+  formId       String
+  respondentId String?
+  studentId    String?
+  submittedAt  DateTime @default(now())
+
+  form       FeedbackForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  respondent UserProfile? @relation(fields: [respondentId], references: [id])
+  student    Student?     @relation(fields: [studentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  answers FeedbackAnswer[]
+}
+
+model FeedbackAnswer {
+  id         String  @id @default(uuid())
+  responseId String
+  questionId String
+  optionId   String?
+  textValue  String?
+
+  response FeedbackResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question FeedbackQuestion @relation(fields: [questionId], references: [id])
+  option   FeedbackOption?  @relation(fields: [optionId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([responseId, questionId])
+}
+
+// ---------------------------------------------------------------------------
+// Improvement and approvals (PLAN 25.1, section 17)
+// ---------------------------------------------------------------------------
+
+model Justification {
+  id                         String        @id @default(uuid())
+  courseOutcomeId            String?
+  programmeOutcomeId         String?
+  programmeSpecificOutcomeId String?
+  facultyUserId              String
+  hodUserId                  String?
+  observation                String
+  reason                     String?
+  status                     OutcomeStatus @default(DRAFT)
+
+  courseOutcome            CourseOutcome?            @relation(fields: [courseOutcomeId], references: [id])
+  programmeOutcome         ProgrammeOutcome?         @relation(fields: [programmeOutcomeId], references: [id])
+  programmeSpecificOutcome ProgrammeSpecificOutcome? @relation(fields: [programmeSpecificOutcomeId], references: [id])
+  faculty                  UserProfile               @relation("JustificationFaculty", fields: [facultyUserId], references: [id])
+  hod                      UserProfile?              @relation("JustificationHod", fields: [hodUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  improvementPlans ImprovementPlan[]
+}
+
+model ImprovementPlan {
+  id              String        @id @default(uuid())
+  justificationId String
+  objective       String
+  proposedAction  String
+  targetDate      DateTime?
+  expectedResult  String?
+  status          OutcomeStatus @default(DRAFT)
+
+  justification Justification @relation(fields: [justificationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  actions ImprovementAction[]
+}
+
+model ImprovementAction {
+  id                String        @id @default(uuid())
+  improvementPlanId String
+  responsibleUserId String?
+  description       String
+  status            OutcomeStatus @default(DRAFT)
+
+  improvementPlan ImprovementPlan @relation(fields: [improvementPlanId], references: [id], onDelete: Cascade)
+  responsible     UserProfile?    @relation("ImprovementResponsible", fields: [responsibleUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  completionEvidence CompletionEvidence[]
+}
+
+model CompletionEvidence {
+  id                  String    @id @default(uuid())
+  improvementActionId String
+  actionTaken         String
+  implementationDate  DateTime?
+  outcomeObservation  String?
+  fileId              String?
+  hodApproved         Boolean   @default(false)
+  approvedAt          DateTime?
+
+  improvementAction ImprovementAction @relation(fields: [improvementActionId], references: [id], onDelete: Cascade)
+  file              StoredFile?       @relation(fields: [fileId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Generic approval workflow header. See ApprovableEntityType for why the
+/// entity link is an explicit enum + id pair instead of a true FK.
+model ApprovalRequest {
+  id                String                @id @default(uuid())
+  entityType        ApprovableEntityType
+  entityId          String
+  requestedByUserId String
+  status            ApprovalRequestStatus @default(PENDING)
+
+  requestedBy UserProfile @relation("ApprovalRequestedBy", fields: [requestedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events ApprovalEvent[]
+
+  @@index([entityType, entityId])
+}
+
+model ApprovalEvent {
+  id                String                @id @default(uuid())
+  approvalRequestId String
+  actorUserId       String
+  action            ApprovalRequestStatus
+  comment           String?
+
+  approvalRequest ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+  actor           UserProfile     @relation("ApprovalActedBy", fields: [actorUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([approvalRequestId])
+}
+
+// ---------------------------------------------------------------------------
+// Platform (PLAN 25.1, sections 22-24, 28)
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id       String  @id @default(uuid())
+  userId   String
+  type     String
+  title    String
+  body     String?
+  linkPath String?
+  isRead   Boolean @default(false)
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+/// Storage metadata mirror for a Supabase Storage object. The actual bytes
+/// live in Supabase Storage (PLAN section 28); this row is the authorization
+/// and audit record Postgres can query and join against.
+model StoredFile {
+  id               String @id @default(uuid())
+  bucket           String
+  objectPath       String
+  originalFileName String
+  mimeType         String
+  sizeBytes        Int
+  uploadedByUserId String
+
+  uploadedBy UserProfile @relation("FileUploadedBy", fields: [uploadedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  institutionLogo       Institution?
+  studyMaterials        StudyMaterial[]
+  assignmentSubmissions AssignmentSubmission[]
+  completionEvidences   CompletionEvidence[]
+  generatedReports      GeneratedReport[]
+
+  @@unique([bucket, objectPath])
+}
+
+model GeneratedReport {
+  id                String  @id @default(uuid())
+  reportType        String
+  fileId            String?
+  generatedByUserId String
+  parameters        Json?
+  sourceRunId       String?
+
+  file        StoredFile? @relation(fields: [fileId], references: [id])
+  generatedBy UserProfile @relation("ReportGeneratedBy", fields: [generatedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([reportType])
+}
+
+/// Append-only. Application code must never expose update/delete for this
+/// model to ordinary admins (PLAN section 24).
+model AuditLog {
+  id            String  @id @default(uuid())
+  institutionId String?
+  userId        String?
+  action        String
+  module        String
+  entityType    String?
+  entityId      String?
+  changeSummary Json?
+  requestId     String?
+  ipAddress     String?
+  userAgent     String?
+
+  institution Institution? @relation(fields: [institutionId], references: [id])
+  user        UserProfile? @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id            String  @id @default(uuid())
+  institutionId String?
+  key           String
+  value         Json
+
+  institution Institution? @relation(fields: [institutionId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, key])
+}
