@@ -67,6 +67,25 @@ Tested against the live Supabase project on 2026-12-04:
 - Verified with the dev server running: unauthenticated `GET /dashboard` and
   `GET /` both get a 307 to `/login?next=...` from `proxy.ts`; `GET /login`
   renders 200 with the real page content; the logo asset serves correctly.
+- Added forgot-password / reset-password (PLAN.md 26.1's "Password reset"):
+  `/forgot-password` -> Supabase `resetPasswordForEmail` -> emailed link to
+  `/auth/confirm` (Route Handler, `verifyOtp`) -> `/reset-password` ->
+  `supabase.auth.updateUser({ password })`, audit-logged. **Known limitation**:
+  Supabase's `resetPasswordForEmail` rejects the bootstrap accounts'
+  `@mpipatna.local` addresses outright ("Email address is invalid" — Supabase
+  validates more strictly here than the admin-create API does, and blocks
+  non-routable TLDs like `.local`). This is PLAN.md section 38 item 16
+  (real admin email addresses) surfacing concretely — project owner will
+  provide real addresses later; until then password reset is code-complete
+  but untestable for these 3 specific accounts.
+- Requires two manual Supabase dashboard steps, done neither yet:
+  1. **Auth -> URL Configuration -> Redirect URLs**: add
+     `http://localhost:3000/**` (and the production URL later) to the
+     allow list, or Supabase will refuse the `redirectTo`.
+  2. **Auth -> Email Templates -> Reset Password**: the link must be
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type={{ .Type }}&next=/reset-password`
+     — Supabase's default template won't route through our app's
+     `/auth/confirm` handler otherwise.
 - Not yet done in a real browser: clicking through the login form itself and
   confirming each of the three roles sees a different sidebar. The
   underlying pieces (auth, DAL, nav filtering) are each verified above —
