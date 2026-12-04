@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAnyPermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
 import { prisma } from "@/lib/prisma/client";
@@ -14,14 +14,17 @@ export async function GET(
   const user = await requireAnyPermission([
     PERMISSIONS.ATTENDANCE_MARK,
     PERMISSIONS.ATTENDANCE_APPROVE_CORRECTION,
+    PERMISSIONS.REPORTS_GENERATE,
   ]);
 
   const { offeringId } = await params;
 
-  try {
-    await assertCanActOnOffering(user, offeringId);
-  } catch {
-    return NextResponse.json({ error: "Not authorized for this offering." }, { status: 403 });
+  if (!hasPermission(user, PERMISSIONS.REPORTS_GENERATE)) {
+    try {
+      await assertCanActOnOffering(user, offeringId);
+    } catch {
+      return NextResponse.json({ error: "Not authorized for this offering." }, { status: 403 });
+    }
   }
 
   const [offering, institution] = await Promise.all([

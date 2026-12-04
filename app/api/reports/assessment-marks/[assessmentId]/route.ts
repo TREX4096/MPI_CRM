@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAnyPermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { assertCanActOnAssessment } from "@/lib/academic/faculty-scope";
 import { prisma } from "@/lib/prisma/client";
@@ -15,14 +15,17 @@ export async function GET(
     PERMISSIONS.ASSESSMENT_CREATE,
     PERMISSIONS.MARKS_ENTER,
     PERMISSIONS.MARKS_PUBLISH,
+    PERMISSIONS.REPORTS_GENERATE,
   ]);
 
   const { assessmentId } = await params;
 
-  try {
-    await assertCanActOnAssessment(user, assessmentId);
-  } catch {
-    return NextResponse.json({ error: "Not authorized for this assessment." }, { status: 403 });
+  if (!hasPermission(user, PERMISSIONS.REPORTS_GENERATE)) {
+    try {
+      await assertCanActOnAssessment(user, assessmentId);
+    } catch {
+      return NextResponse.json({ error: "Not authorized for this assessment." }, { status: 403 });
+    }
   }
 
   const [assessment, institution] = await Promise.all([

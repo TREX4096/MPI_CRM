@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAnyPermission } from "@/lib/auth/dal";
+import { requireAnyPermission, hasPermission } from "@/lib/auth/dal";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { assertCanActOnSubject } from "@/lib/academic/faculty-scope";
 import { prisma } from "@/lib/prisma/client";
@@ -15,15 +15,18 @@ export async function GET(
     PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
     PERMISSIONS.OBE_CO_MANAGE,
     PERMISSIONS.OBE_MAPPING_MANAGE,
+    PERMISSIONS.REPORTS_GENERATE,
   ]);
 
   const { subjectId } = await params;
   const kind = new URL(request.url).searchParams.get("kind") === "PSO" ? "PSO" : "PO";
 
-  try {
-    await assertCanActOnSubject(user, subjectId);
-  } catch {
-    return NextResponse.json({ error: "Not authorized for this subject." }, { status: 403 });
+  if (!hasPermission(user, PERMISSIONS.REPORTS_GENERATE)) {
+    try {
+      await assertCanActOnSubject(user, subjectId);
+    } catch {
+      return NextResponse.json({ error: "Not authorized for this subject." }, { status: 403 });
+    }
   }
 
   const [subject, institution] = await Promise.all([

@@ -15,6 +15,7 @@ export async function GET(
     PERMISSIONS.OBE_PO_MANAGE,
     PERMISSIONS.OBE_ATTAINMENT_CALCULATE,
     PERMISSIONS.OBE_ATTAINMENT_APPROVE,
+    PERMISSIONS.REPORTS_GENERATE,
   ]);
 
   const { programmeId } = await params;

@@ -18,6 +18,7 @@ import {
   UsersRound,
   Presentation,
   BookOpenCheck,
+  FileChartColumn,
 } from "lucide-react";
 import {
   Sidebar,
@@ -50,6 +51,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   usersRound: UsersRound,
   teaching: Presentation,
   myAcademics: BookOpenCheck,
+  reports: FileChartColumn,
 };
 
 export function AppSidebar({

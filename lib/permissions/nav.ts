@@ -22,7 +22,8 @@ export type NavIconName =
   | "userCog"
   | "usersRound"
   | "teaching"
-  | "myAcademics";
+  | "myAcademics"
+  | "reports";
 
 export type NavItem = {
   title: string;
@@ -94,6 +95,17 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/academic/students",
         icon: "usersRound",
         permission: PERMISSIONS.STUDENTS_MANAGE,
+      },
+    ],
+  },
+  {
+    title: "Reports",
+    items: [
+      {
+        title: "Reports",
+        href: "/reports",
+        icon: "reports",
+        permission: PERMISSIONS.REPORTS_GENERATE,
       },
     ],
   },
