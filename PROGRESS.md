@@ -138,13 +138,64 @@ Deliberately not built in Phase 2 (kept for later, not a gap):
   toggle — PLAN.md 25.2 asks for "safe delete/archive policies," which the
   toggle satisfies; full edit forms can follow if needed.
 
-## Phase 3 onward — not started
+## Phase 3 — OBE Framework — done, tested against the live database
 
-OBE Framework, Assessment, Attendance, Attainment Engine, Teacher/Student
-Portals, Reports, Hardening — per PLAN.md sections 30.3–30.8. Their Prisma
-models already exist in `schema.prisma`; no UI or business logic has been
-built for them, and none of their nav items appear in the sidebar yet
-(PLAN.md: "do not build disconnected placeholder pages").
+Nested into the existing Programme and Subject detail pages rather than
+new top-level nav items — PO/PSO and CO management are sub-features of a
+programme/subject that already have their own nav entries and permission
+gates, not independent modules, so adding separate top-level routes would
+have fragmented the IA for no real benefit. `lib/permissions/nav.ts`'s
+`NavItem.permission` now accepts an array ("any of"), and
+`lib/auth/dal.ts` gained `requireAnyPermission()`, so OBE Admin can open
+the Programmes/Subjects pages too (for their own sections) alongside
+Academic Admin.
+
+Built:
+- **Outcome Framework Versions** + **Programme Outcomes (PO)** +
+  **Programme Specific Outcomes (PSO)** — new "Outcome Framework" tab on
+  `/academic/programmes/[id]`.
+- **Course Outcomes (CO)** — new "Course Outcomes" tab on
+  `/academic/subjects/[id]`, with the Draft → Submitted → Under Review →
+  Approved/Rejected workflow (PLAN.md 9.3) and a "New version" action that
+  only appears on an approved CO with no later version yet (creates a new
+  DRAFT row linked via `previousVersionId`; the approved row is never
+  mutated in place).
+- **CO-PO** and **CO-PSO mapping matrices** (0–3 strength, PLAN.md 11.1) —
+  new "CO-PO / CO-PSO Mapping" tab on the same subject page, editable
+  inline per cell against the programme's most recent framework version.
+
+Tested against the live Supabase project on 2026-12-04: created a
+framework version → PO → PSO → CO → submitted → approved → versioned →
+mapped to both the PO and PSO, then cleaned up the smoke-test rows.
+`npx tsc --noEmit`, `npm run lint`, `npm run build` all pass clean.
+
+Known simplification, not a gap: PO/PSO/CO submit and approve are gated by
+the same permission (`obe.po.manage` / `obe.co.manage`), so there's no
+maker-checker separation yet between whoever drafts an outcome and
+whoever approves it. PLAN.md section 38 item 7 ("approved CO-PO mapping
+process and approvers") is already flagged as an open institutional
+policy question — this is exactly that question surfacing in the code,
+not a bug to silently fix by inventing a policy.
+
+Deliberately not built in Phase 3 (kept for later, not a gap):
+- Exporting the mapping matrix to PDF/Excel (PLAN.md 11.3) — that's
+  Phase 7's Reports/PDF engine, not core CRUD.
+- Bloom's Taxonomy as its own nav item — it's a fixed 6-value enum
+  selected inline on the CO form, not something with its own table to
+  manage; a dedicated analysis view (PLAN.md section 18) needs
+  assessments and marks to analyze, which don't exist until Phase 4.
+- "Programme Articulation Matrix" as a separate aggregated view — the
+  CO-PO matrix already built is per-subject; an aggregated programme-wide
+  view belongs with Phase 5's attainment reporting, where it has real
+  numbers to show.
+
+## Phase 4 onward — not started
+
+Assessment, Attendance, Attainment Engine, Teacher/Student Portals,
+Reports, Hardening — per PLAN.md sections 30.4–30.8. Their Prisma models
+already exist in `schema.prisma`; no UI or business logic has been built
+for them, and none of their nav items appear in the sidebar yet (PLAN.md:
+"do not build disconnected placeholder pages").
 
 ## Open questions for MPI (PLAN.md section 38)
 

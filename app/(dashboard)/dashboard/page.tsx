@@ -4,9 +4,7 @@ import { requireUser, getPermissionCodes, getRoleCodes } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { PERMISSIONS, ROLE_CODES } from "@/lib/permissions/constants";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Info } from "lucide-react";
 
 export const metadata = { title: "Dashboard | MPI ERP" };
 
@@ -64,7 +62,10 @@ export default async function DashboardPage() {
   const canSeeAcademicLinks =
     roleCodes.has(ROLE_CODES.ACADEMIC_ADMIN) ||
     permissionCodes.has(PERMISSIONS.ACADEMIC_SESSIONS_MANAGE);
-  const canSeeObeNote = roleCodes.has(ROLE_CODES.OBE_ADMIN) || permissionCodes.has(PERMISSIONS.OBE_CO_MANAGE);
+  const canSeeObeLinks =
+    roleCodes.has(ROLE_CODES.OBE_ADMIN) ||
+    permissionCodes.has(PERMISSIONS.OBE_CO_MANAGE) ||
+    permissionCodes.has(PERMISSIONS.OBE_PO_MANAGE);
 
   return (
     <div className="flex flex-col gap-6">
@@ -108,15 +109,30 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      {canSeeObeNote ? (
-        <Alert>
-          <Info />
-          <AlertTitle>OBE tools are scheduled for Phase 3</AlertTitle>
-          <AlertDescription>
-            Course Outcomes, Programme Outcomes, Bloom&apos;s Taxonomy and CO-PO mapping will
-            appear here once Phase 3 is built.
-          </AlertDescription>
-        </Alert>
+      {canSeeObeLinks ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">OBE Framework</CardTitle>
+            <CardDescription>
+              Outcome framework versions, Programme Outcomes and PSOs live on each programme&apos;s
+              page; Course Outcomes and CO-PO/CO-PSO mapping live on each subject&apos;s page.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2 text-sm">
+            <Link
+              href="/academic/programmes"
+              className="rounded-md border px-3 py-1.5 hover:bg-accent hover:text-accent-foreground"
+            >
+              Programmes
+            </Link>
+            <Link
+              href="/academic/subjects"
+              className="rounded-md border px-3 py-1.5 hover:bg-accent hover:text-accent-foreground"
+            >
+              Subjects
+            </Link>
+          </CardContent>
+        </Card>
       ) : null}
     </div>
   );
