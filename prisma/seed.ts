@@ -121,6 +121,30 @@ async function main() {
     }
   }
 
+  // Seeded once from facts actually observed on https://mpipatna.com/ and
+  // confirmed by the project owner (PROGRESS.md "Open questions" log) --
+  // not invented. Left alone on re-run so edits made through the
+  // Institution Profile UI are never overwritten.
+  const existingInstitution = await prisma.institution.findFirst();
+  if (!existingInstitution) {
+    console.log("\nSeeding institution profile...");
+    await prisma.institution.create({
+      data: {
+        legalName: "Magadh Professional Institute",
+        shortName: "MPI",
+        websiteUrl: "https://mpipatna.com/",
+        affiliation: "Aryabhatta Knowledge University (AKU)",
+        approvalBody: "AICTE",
+        address: "Nasriganj, Danapur, Patna - 800012, Bihar, India",
+        contactEmail: "magadhprofessionalinstitute@gmail.com",
+        contactPhone: "+91 6202535382, +91 7004336634, +91 9234004413",
+        establishedYear: 2019,
+      },
+    });
+  } else {
+    console.log("\nInstitution profile already exists, skipped.");
+  }
+
   console.log("\nSeed complete.");
 }
 

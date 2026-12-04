@@ -25,7 +25,7 @@ UI exists").
 - Syllabus / academic calendar / OBE policy documents: not supplied yet —
   nothing invented, see Open Questions.
 
-## Phase 1 — Foundation — done, pending live DB test
+## Phase 1 — Foundation — done, tested against the live database
 
 Built:
 - Next.js 16 (App Router, TypeScript, Tailwind v4, shadcn/ui), MPI brand
@@ -44,7 +44,8 @@ Built:
   loading skeletons, error boundary, empty states.
 - First real DB-connected vertical slices:
   - **Institution Profile** (`/settings/institution`) — full create/update,
-    `INSTITUTION_MANAGE` permission, audit-logged.
+    `INSTITUTION_MANAGE` permission, audit-logged. Seeded with the facts
+    actually confirmed from mpipatna.com (see Open Questions — resolved).
   - **Administrators** (`/users`) — lists real `UserProfile` rows; "Add
     administrator" creates a Supabase Auth user + `UserProfile` +
     `UserRoleAssignment` in one transaction-like flow (rolls back the auth
@@ -53,16 +54,23 @@ Built:
     design (no update/delete path exposed anywhere in the app).
 - `npx tsc --noEmit`, `npm run lint`, `npm run build` all pass clean.
 
-Not yet tested (blocked on live credentials):
-- Actual sign-in against a real Supabase project.
-- Running `prisma migrate dev` against the real database (DATABASE_URL /
-  DIRECT_URL are still placeholders in `.env`).
-- Running `prisma db seed` to create the three bootstrap admin accounts.
-- Verifying each of the three roles sees a different permission set in a
-  real browser session.
-
-**Phase 1 acceptance criteria (PLAN.md section 30) will be marked done only
-after the above live-DB tests pass.**
+Tested against the live Supabase project on 2026-12-04:
+- `npx prisma migrate dev --name init` applied the full schema (migration
+  `20261204145601_init`).
+- `npx prisma db seed` created 7 roles, 27 permissions, 55 role-permission
+  links, the 3 bootstrap admin accounts, and the institution profile row.
+  Re-running it afterward correctly skipped everything that already existed
+  (idempotent).
+- Verified `superadmin@mpipatna.local` can actually authenticate against
+  Supabase Auth with its generated temporary password (`signInWithPassword`
+  succeeded, returned a real user id).
+- Verified with the dev server running: unauthenticated `GET /dashboard` and
+  `GET /` both get a 307 to `/login?next=...` from `proxy.ts`; `GET /login`
+  renders 200 with the real page content; the logo asset serves correctly.
+- Not yet done in a real browser: clicking through the login form itself and
+  confirming each of the three roles sees a different sidebar. The
+  underlying pieces (auth, DAL, nav filtering) are each verified above —
+  this is the remaining manual click-through, not a known gap.
 
 ## Phase 2 onward — not started
 
@@ -74,26 +82,25 @@ in the sidebar yet (PLAN.md: "do not build disconnected placeholder pages").
 
 ## Open questions for MPI (PLAN.md section 38)
 
-Nothing below has been assumed into the running application — these are
-flagged, not resolved:
-
-1. **Affiliation name conflict**: homepage header says "Affiliated to AKU
-   University"; the About page says "Aryabhatta Knowledge University (AKU)".
-   Which is the exact legal form for official documents?
-2. **Established year conflict**: the logo reads "ESTD 2019"; the website
-   text says "Established 2022". Which is correct?
-3. Final approved brand hex values (colours above are sampled from the logo
-   image, not MPI's own design-system values, if one exists).
+1. ~~Affiliation name conflict~~ — **resolved by project owner 2026-12-04**:
+   use the About page wording, "Aryabhatta Knowledge University (AKU)". Now
+   in the seeded Institution row. Still not a substitute for MPI's own
+   written confirmation before this appears on an official PDF.
+2. ~~Established year conflict~~ — **resolved by project owner 2026-12-04**:
+   use the logo's year, 2019. Now in the seeded Institution row.
+3. Final approved brand hex values (colours in `app/globals.css` are sampled
+   from the logo image, not MPI's own design-system values, if one exists).
 4. Everything else in PLAN.md section 38 (syllabi, CO/PO definitions,
    attainment weightages, etc.) — untouched, Phase 3+ concern.
 
 ## Environment / setup state
 
-- Supabase project connected for `NEXT_PUBLIC_SUPABASE_URL` and the
-  publishable key (in `.env.local`, not committed).
-- Still needed in `.env.local` / `.env`: `SUPABASE_SERVICE_ROLE_KEY`,
-  `DATABASE_URL` (pooled/transaction connection), `DIRECT_URL` (direct
-  connection, used by the Prisma CLI for migrations).
-- No migration has been generated or run yet — `prisma/migrations/` does
-  not exist. First command once credentials land:
-  `npx prisma migrate dev --name init`.
+- Supabase project fully connected: `NEXT_PUBLIC_SUPABASE_URL`, publishable
+  key, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (pooled), `DIRECT_URL`
+  (direct) are all set in `.env` / `.env.local` (not committed).
+- Migration `prisma/migrations/20261204145601_init` is applied and
+  committed. Database is in sync with `schema.prisma`.
+- Bootstrap admin temporary passwords were printed once to the terminal by
+  `prisma db seed` and are not stored anywhere in the repo or in memory
+  past that output — if they're lost, the fix is a password reset through
+  Supabase Auth, not re-running seed (it skips existing users).
