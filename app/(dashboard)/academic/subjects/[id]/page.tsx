@@ -19,6 +19,8 @@ import { CreateCourseOutcomeDialog } from "@/components/academic/create-course-o
 import { OutcomeStatusActions } from "@/components/academic/outcome-status-actions";
 import { NewCoVersionButton } from "@/components/academic/new-co-version-button";
 import { MappingMatrix } from "@/components/academic/mapping-matrix";
+import { CalculateCoAttainmentForm } from "@/components/academic/calculate-co-attainment-form";
+import { RunActionButton } from "@/components/academic/run-action-button";
 import { BackButton } from "@/components/navigation/back-button";
 import {
   submitCourseOutcome,
@@ -28,6 +30,7 @@ import {
   setCoPoMapping,
   setCoPsoMapping,
 } from "./outcomes-actions";
+import { calculateCoAttainment, approveCoAttainmentResult } from "./attainment-actions";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -40,10 +43,14 @@ export default async function SubjectDetailPage({
     PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE,
     PERMISSIONS.OBE_CO_MANAGE,
     PERMISSIONS.OBE_MAPPING_MANAGE,
+    PERMISSIONS.OBE_ATTAINMENT_CALCULATE,
+    PERMISSIONS.OBE_ATTAINMENT_APPROVE,
   ]);
   const canManageSubject = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
   const canManageCOs = hasPermission(user, PERMISSIONS.OBE_CO_MANAGE);
   const canManageMapping = hasPermission(user, PERMISSIONS.OBE_MAPPING_MANAGE);
+  const canCalculateAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_CALCULATE);
+  const canApproveAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_APPROVE);
 
   const { id } = await params;
 
@@ -66,6 +73,11 @@ export default async function SubjectDetailPage({
           nextVersion: { select: { id: true } },
           poMappings: true,
           psoMappings: true,
+          coAttainmentResults: {
+            include: { run: { include: { attainmentPolicyVersion: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 5,
+          },
         },
         orderBy: [{ code: "asc" }, { version: "desc" }],
       },
@@ -137,6 +149,9 @@ export default async function SubjectDetailPage({
           ) : null}
           {canManageMapping || subject.courseOutcomes.length > 0 ? (
             <TabsTrigger value="mapping">CO-PO / CO-PSO Mapping</TabsTrigger>
+          ) : null}
+          {canCalculateAttainment || subject.courseOutcomes.some((co) => co.coAttainmentResults.length > 0) ? (
+            <TabsTrigger value="attainment">Attainment</TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -299,6 +314,82 @@ export default async function SubjectDetailPage({
                 </div>
               </div>
             </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="attainment" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">CO Direct Attainment</h2>
+            {canCalculateAttainment ? (
+              <CalculateCoAttainmentForm
+                sessions={[...new Map(subject.offerings.map((o) => [o.session.id, o.session])).values()].map(
+                  (s) => ({ id: s.id, label: s.name }),
+                )}
+                onCalculate={async (sessionId) => {
+                  "use server";
+                  await calculateCoAttainment(subject.id, sessionId);
+                }}
+              />
+            ) : null}
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Only approved course outcomes are calculated. Formula: PLAN.md 14.2 (eligible students
+            meeting the target / eligible assessed students). Policy values shown are whatever the
+            programme&apos;s approved attainment policy specifies — manage that on the
+            programme&apos;s page.
+          </p>
+
+          {subject.courseOutcomes.every((co) => co.coAttainmentResults.length === 0) ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No attainment calculated yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {subject.courseOutcomes
+                .filter((co) => co.coAttainmentResults.length > 0)
+                .map((co) => (
+                  <li key={co.id} className="rounded-md border p-3">
+                    <p className="text-sm font-medium">
+                      {co.code} <span className="font-normal text-muted-foreground">v{co.version}</span>
+                    </p>
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {co.coAttainmentResults.map((result) => (
+                        <li
+                          key={result.id}
+                          className="flex items-center justify-between gap-4 rounded border p-2 text-sm"
+                        >
+                          <div>
+                            <p>
+                              <span className="font-medium">
+                                {result.achievementPercent.toString()}%
+                              </span>{" "}
+                              — Level {result.attainmentLevel} · Policy{" "}
+                              {result.run.attainmentPolicyVersion.versionLabel}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {result.createdAt.toLocaleString()}
+                              {result.run.isStale ? " · superseded by a newer calculation" : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {result.run.isStale ? <Badge variant="outline">Stale</Badge> : null}
+                            <Badge variant={result.approvalState === "APPROVED" ? "default" : "secondary"}>
+                              {result.approvalState}
+                            </Badge>
+                            {canApproveAttainment && result.approvalState !== "APPROVED" ? (
+                              <RunActionButton
+                                label="Approve"
+                                successMessage="Attainment result approved."
+                                onRun={approveCoAttainmentResult.bind(null, subject.id, result.id)}
+                              />
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+            </ul>
           )}
         </TabsContent>
       </Tabs>

@@ -18,6 +18,8 @@ import { CreateSemesterDialog } from "@/components/academic/create-semester-dial
 import { CreateFrameworkVersionDialog } from "@/components/academic/create-framework-version-dialog";
 import { CreateOutcomeDialog } from "@/components/academic/create-outcome-dialog";
 import { OutcomeStatusActions } from "@/components/academic/outcome-status-actions";
+import { CreateAttainmentPolicyVersionDialog } from "@/components/academic/create-attainment-policy-version-dialog";
+import { RunActionButton } from "@/components/academic/run-action-button";
 import { BackButton } from "@/components/navigation/back-button";
 import {
   createProgrammeOutcome,
@@ -29,6 +31,13 @@ import {
   approveProgrammeSpecificOutcome,
   rejectProgrammeSpecificOutcome,
 } from "./outcomes-actions";
+import { approveAttainmentPolicyVersion } from "./attainment-actions";
+import {
+  calculateProgrammeOutcomeAttainment,
+  calculateProgrammeSpecificOutcomeAttainment,
+  approveOutcomeAttainmentResult,
+} from "./po-attainment-actions";
+import type { AttainmentPolicyConfig } from "@/lib/attainment/types";
 
 export const metadata = { title: "Programme | MPI ERP" };
 
@@ -40,9 +49,13 @@ export default async function ProgrammeDetailPage({
   const user = await requireAnyPermission([
     PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE,
     PERMISSIONS.OBE_PO_MANAGE,
+    PERMISSIONS.OBE_ATTAINMENT_CALCULATE,
+    PERMISSIONS.OBE_ATTAINMENT_APPROVE,
   ]);
   const canManageProgramme = hasPermission(user, PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE);
   const canManageOutcomes = hasPermission(user, PERMISSIONS.OBE_PO_MANAGE);
+  const canCalculateAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_CALCULATE);
+  const canApproveAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_APPROVE);
 
   const { id } = await params;
 
@@ -55,7 +68,26 @@ export default async function ProgrammeDetailPage({
         orderBy: { number: "asc" },
       },
       outcomeFrameworkVersions: {
-        include: { programmeOutcomes: true, programmeSpecificOutcomes: true },
+        include: {
+          programmeOutcomes: {
+            include: {
+              attainmentResults: {
+                include: { run: { include: { attainmentPolicyVersion: true } } },
+                orderBy: { createdAt: "desc" },
+                take: 3,
+              },
+            },
+          },
+          programmeSpecificOutcomes: {
+            include: {
+              attainmentResults: {
+                include: { run: { include: { attainmentPolicyVersion: true } } },
+                orderBy: { createdAt: "desc" },
+                take: 3,
+              },
+            },
+          },
+        },
         orderBy: { createdAt: "desc" },
       },
     },
@@ -64,6 +96,11 @@ export default async function ProgrammeDetailPage({
 
   const sessions = await prisma.academicSession.findMany({
     orderBy: { startDate: "desc" },
+  });
+
+  const attainmentPolicy = await prisma.attainmentPolicy.findFirst({
+    where: { programmeId: id },
+    include: { versions: { orderBy: { createdAt: "desc" } } },
   });
 
   return (
@@ -110,6 +147,9 @@ export default async function ProgrammeDetailPage({
           <TabsTrigger value="semesters">Semesters</TabsTrigger>
           {canManageOutcomes || programme.outcomeFrameworkVersions.length > 0 ? (
             <TabsTrigger value="outcomes">Outcome Framework</TabsTrigger>
+          ) : null}
+          {canCalculateAttainment || canApproveAttainment || (attainmentPolicy?.versions.length ?? 0) > 0 ? (
+            <TabsTrigger value="attainment">Attainment</TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -265,6 +305,159 @@ export default async function ProgrammeDetailPage({
               </Card>
             ))
           )}
+        </TabsContent>
+
+        <TabsContent value="attainment" className="flex flex-col gap-6">
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold">Attainment Policy</h2>
+                <p className="text-sm text-muted-foreground">
+                  Only an APPROVED version can be used to calculate CO/PO/PSO attainment.
+                </p>
+              </div>
+              {canCalculateAttainment ? (
+                <CreateAttainmentPolicyVersionDialog programmeId={programme.id} />
+              ) : null}
+            </div>
+
+            {!attainmentPolicy || attainmentPolicy.versions.length === 0 ? (
+              <p className="mt-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No attainment policy version yet.
+              </p>
+            ) : (
+              <ul className="mt-2 flex flex-col gap-2">
+                {attainmentPolicy.versions.map((version) => {
+                  const config = version.config as unknown as AttainmentPolicyConfig;
+                  return (
+                    <li key={version.id} className="rounded-md border p-3 text-sm">
+                      <div className="flex items-center justify-between">
+                        <p className="font-medium">{version.versionLabel}</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={version.status === "APPROVED" ? "default" : "secondary"}>
+                            {version.status}
+                          </Badge>
+                          {canApproveAttainment && version.status !== "APPROVED" ? (
+                            <RunActionButton
+                              label="Approve"
+                              successMessage="Policy version approved."
+                              onRun={approveAttainmentPolicyVersion.bind(null, programme.id, version.id)}
+                            />
+                          ) : null}
+                        </div>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Threshold {config.studentAchievementThresholdPercent}% · Levels{" "}
+                        {config.attainmentLevelBoundaries
+                          .map((b) => `L${b.level}≥${b.minPercent}%`)
+                          .join(", ")}{" "}
+                        · Direct/Indirect {config.directWeight * 100}/{config.indirectWeight * 100} ·
+                        Absent: {config.absentTreatment}, Exempted: {config.exemptedTreatment},
+                        Not-assessed: {config.notAssessedTreatment}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">PO / PSO Direct Attainment</h2>
+              {canCalculateAttainment ? (
+                <div className="flex gap-2">
+                  <RunActionButton
+                    label="Calculate PO Attainment"
+                    successMessage="PO attainment calculated."
+                    onRun={calculateProgrammeOutcomeAttainment.bind(null, programme.id)}
+                  />
+                  <RunActionButton
+                    label="Calculate PSO Attainment"
+                    successMessage="PSO attainment calculated."
+                    onRun={calculateProgrammeSpecificOutcomeAttainment.bind(null, programme.id)}
+                  />
+                </div>
+              ) : null}
+            </div>
+            <p className="-mt-1 text-xs text-muted-foreground">
+              PO_j = SUM(CO_i x mapping strength) / SUM(mapping strength) across every calculated
+              CO mapped to it (PLAN.md 15.1). Only COs that have already been calculated
+              contribute — calculate CO attainment on each subject first.
+            </p>
+
+            {programme.outcomeFrameworkVersions.length === 0 ? (
+              <p className="mt-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No outcome framework version yet.
+              </p>
+            ) : (
+              <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {(["PO", "PSO"] as const).map((kind) => {
+                  const latestVersion = programme.outcomeFrameworkVersions[0];
+                  const outcomes =
+                    kind === "PO"
+                      ? latestVersion.programmeOutcomes
+                      : latestVersion.programmeSpecificOutcomes;
+                  return (
+                    <div key={kind} className="flex flex-col gap-2">
+                      <h3 className="text-sm font-semibold">{kind}s</h3>
+                      {outcomes.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">None defined yet.</p>
+                      ) : (
+                        outcomes.map((outcome) => (
+                          <div key={outcome.id} className="rounded-md border p-3 text-sm">
+                            <p className="font-medium">{outcome.code}</p>
+                            {outcome.attainmentResults.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">Not calculated yet.</p>
+                            ) : (
+                              <ul className="mt-1 flex flex-col gap-1">
+                                {outcome.attainmentResults.map((result) => (
+                                  <li
+                                    key={result.id}
+                                    className="flex items-center justify-between gap-2"
+                                  >
+                                    <span className="text-xs">
+                                      Direct {result.directValue?.toString() ?? "—"}% · Final{" "}
+                                      {result.finalValue.toString()}% · Policy{" "}
+                                      {result.run.attainmentPolicyVersion.versionLabel}
+                                    </span>
+                                    <span className="flex items-center gap-1">
+                                      {result.run.isStale ? (
+                                        <Badge variant="outline">Stale</Badge>
+                                      ) : null}
+                                      <Badge
+                                        variant={
+                                          result.approvalState === "APPROVED" ? "default" : "secondary"
+                                        }
+                                      >
+                                        {result.approvalState}
+                                      </Badge>
+                                      {canApproveAttainment && result.approvalState !== "APPROVED" ? (
+                                        <RunActionButton
+                                          label="Approve"
+                                          successMessage="Result approved."
+                                          onRun={approveOutcomeAttainmentResult.bind(
+                                            null,
+                                            programme.id,
+                                            kind === "PO" ? "po" : "pso",
+                                            result.id,
+                                          )}
+                                        />
+                                      ) : null}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </TabsContent>
       </Tabs>
     </div>
