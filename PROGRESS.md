@@ -1025,9 +1025,24 @@ with real `AuditLog` rows — confirmed it does *not* trigger at 4
 failures, *does* trigger at 5, and that a different email's attempts
 don't affect it — then cleaned up.
 
-Still open from the original backlog: Bloom's Taxonomy distribution
-analysis report, semester/programme/institutional aggregate reports,
-and documentation artifacts (API docs, install guide) — PLAN.md and
-PROGRESS.md together already cover most of what an install/deployment
-guide would say, so a separate document is lower priority than it
-looks.
+## Phase 16 — Bloom's Taxonomy distribution report — done, verified by direct render
+
+The new document's section 13 explicitly asks for this analysis.
+`/api/reports/bloom-distribution/[subjectId]` counts a subject's COs and
+Questions by Bloom level (only those with a level actually set — an
+untagged CO/question is left out of the denominator, not counted as a
+zero) and shows count + percentage per level in one table. Downloadable
+from the subject page's Course Outcomes tab and from the
+institution-wide `/reports` page. No new aggregation infrastructure
+needed — `bloomLevel` has been on `CourseOutcome` and `Question` since
+Phase 0.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
+the template was rendered directly through `renderToBuffer` with
+representative data to confirm valid PDF output.
+
+Still open from the original backlog: semester/programme/institutional
+aggregate reports, and documentation artifacts (API docs, install
+guide) — PLAN.md and PROGRESS.md together already cover most of what an
+install/deployment guide would say, so a separate document is lower
+priority than it looks.

@@ -124,6 +124,7 @@ export default async function ReportsPage() {
                 <TableHead>CO-PSO mapping</TableHead>
                 <TableHead>Improvement report</TableHead>
                 <TableHead>Course file</TableHead>
+                <TableHead>Bloom distribution</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -131,6 +132,7 @@ export default async function ReportsPage() {
                 const hasCoAttainment = s.courseOutcomes.some((co) => co.coAttainmentResults.length > 0);
                 const hasFrameworkVersion = s.programme.outcomeFrameworkVersions.length > 0;
                 const hasJustifications = s.courseOutcomes.some((co) => co.justifications.length > 0);
+                const hasBloom = s.courseOutcomes.some((co) => co.bloomLevel !== null);
                 return (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">
@@ -178,6 +180,16 @@ export default async function ReportsPage() {
                     </TableCell>
                     <TableCell>
                       <DownloadReportLink href={`/api/reports/course-file/${s.id}`} label="Download" />
+                    </TableCell>
+                    <TableCell>
+                      {hasBloom ? (
+                        <DownloadReportLink
+                          href={`/api/reports/bloom-distribution/${s.id}`}
+                          label="Download"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">Not tagged</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 );

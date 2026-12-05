@@ -267,7 +267,15 @@ export default async function SubjectDetailPage({
         <TabsContent value="outcomes" className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Course Outcomes</h2>
-            {canManageCOs ? <CreateCourseOutcomeDialog subjectId={subject.id} /> : null}
+            <div className="flex items-center gap-2">
+              {subject.courseOutcomes.some((co) => co.bloomLevel !== null) ? (
+                <DownloadReportLink
+                  href={`/api/reports/bloom-distribution/${subject.id}`}
+                  label="Bloom Distribution"
+                />
+              ) : null}
+              {canManageCOs ? <CreateCourseOutcomeDialog subjectId={subject.id} /> : null}
+            </div>
           </div>
 
           {subject.courseOutcomes.length === 0 ? (
