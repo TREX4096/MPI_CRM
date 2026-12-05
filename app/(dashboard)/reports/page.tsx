@@ -37,7 +37,9 @@ export default async function ReportsPage() {
       where: { isActive: true },
       include: {
         programme: { include: { outcomeFrameworkVersions: { select: { id: true }, take: 1 } } },
-        courseOutcomes: { include: { coAttainmentResults: { take: 1 } } },
+        courseOutcomes: {
+          include: { coAttainmentResults: { take: 1 }, justifications: { select: { id: true }, take: 1 } },
+        },
       },
       orderBy: [{ programme: { name: "asc" } }, { code: "asc" }],
     }),
@@ -120,12 +122,15 @@ export default async function ReportsPage() {
                 <TableHead>CO attainment</TableHead>
                 <TableHead>CO-PO mapping</TableHead>
                 <TableHead>CO-PSO mapping</TableHead>
+                <TableHead>Improvement report</TableHead>
+                <TableHead>Course file</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {subjects.map((s) => {
                 const hasCoAttainment = s.courseOutcomes.some((co) => co.coAttainmentResults.length > 0);
                 const hasFrameworkVersion = s.programme.outcomeFrameworkVersions.length > 0;
+                const hasJustifications = s.courseOutcomes.some((co) => co.justifications.length > 0);
                 return (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">
@@ -160,6 +165,19 @@ export default async function ReportsPage() {
                       ) : (
                         <span className="text-sm text-muted-foreground">No framework version</span>
                       )}
+                    </TableCell>
+                    <TableCell>
+                      {hasJustifications ? (
+                        <DownloadReportLink
+                          href={`/api/reports/improvement/${s.id}`}
+                          label="Download"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">None recorded</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <DownloadReportLink href={`/api/reports/course-file/${s.id}`} label="Download" />
                     </TableCell>
                   </TableRow>
                 );

@@ -3,6 +3,7 @@ import { BrandedReportDocument, View, Text, pdfStyles, type InstitutionInfo } fr
 export type OutcomeAttainmentRow = {
   code: string;
   directValue: string;
+  indirectValue: string | null;
   finalValue: string;
   approvalState: string;
   policyVersionLabel: string;
@@ -36,6 +37,7 @@ export function OutcomeAttainmentReport({
           <View style={pdfStyles.tableHeaderRow}>
             <Text style={pdfStyles.tableHeaderCell}>{kind}</Text>
             <Text style={pdfStyles.tableHeaderCell}>Direct %</Text>
+            <Text style={pdfStyles.tableHeaderCell}>Indirect %</Text>
             <Text style={pdfStyles.tableHeaderCell}>Final %</Text>
             <Text style={pdfStyles.tableHeaderCell}>Status</Text>
           </View>
@@ -43,15 +45,17 @@ export function OutcomeAttainmentReport({
             <View key={row.code} style={pdfStyles.tableRow}>
               <Text style={pdfStyles.tableCell}>{row.code}</Text>
               <Text style={pdfStyles.tableCell}>{row.directValue}%</Text>
+              <Text style={pdfStyles.tableCell}>{row.indirectValue ? `${row.indirectValue}%` : "—"}</Text>
               <Text style={pdfStyles.tableCell}>{row.finalValue}%</Text>
               <Text style={pdfStyles.tableCell}>{row.approvalState}</Text>
             </View>
           ))}
         </View>
         <Text style={pdfStyles.policyNote}>
-          Formula (PLAN.md 15.1): {kind}_j = SUM(CO_i x mapping strength) / SUM(mapping strength),
-          across every calculated course outcome mapped to this {kind}. Final = Direct only where
-          no indirect (feedback-based) value exists yet (PLAN.md 15.3). Calculated{" "}
+          Formula (PLAN.md 15.1, 15.3): {kind}_j = SUM(CO_i x mapping strength) / SUM(mapping
+          strength), across every calculated course outcome mapped to this {kind}. Final = Direct
+          x policy direct weight + Indirect x policy indirect weight, where indirect evidence
+          (a feedback survey linked to this {kind}) exists; Direct alone otherwise. Calculated{" "}
           {rows[0]?.calculatedAt ?? "—"} against policy version {rows[0]?.policyVersionLabel ?? "—"}.
         </Text>
       </View>

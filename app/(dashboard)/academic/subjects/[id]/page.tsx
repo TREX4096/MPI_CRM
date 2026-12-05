@@ -150,16 +150,19 @@ export default async function SubjectDetailPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <BackButton fallbackHref="/academic/subjects" />
-        <h1 className="mt-1 text-2xl font-semibold">{subject.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          {subject.code} ·{" "}
-          <Link href={`/academic/programmes/${subject.programmeId}`} className="hover:underline">
-            {subject.programme.name}
-          </Link>
-          {subject.semester ? ` · ${subject.semester.name ?? `Semester ${subject.semester.number}`}` : ""}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <BackButton fallbackHref="/academic/subjects" />
+          <h1 className="mt-1 text-2xl font-semibold">{subject.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {subject.code} ·{" "}
+            <Link href={`/academic/programmes/${subject.programmeId}`} className="hover:underline">
+              {subject.programme.name}
+            </Link>
+            {subject.semester ? ` · ${subject.semester.name ?? `Semester ${subject.semester.number}`}` : ""}
+          </p>
+        </div>
+        <DownloadReportLink href={`/api/reports/course-file/${subject.id}`} label="Course File" />
       </div>
 
       <Card>
@@ -455,12 +458,17 @@ export default async function SubjectDetailPage({
         </TabsContent>
 
         <TabsContent value="improvement" className="flex flex-col gap-4">
-          <div>
-            <h2 className="text-lg font-semibold">Justification &amp; Improvement</h2>
-            <p className="text-xs text-muted-foreground">
-              Justify a calculated attainment result, propose an improvement plan once the
-              justification is approved, then track actions through to completion evidence.
-            </p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold">Justification &amp; Improvement</h2>
+              <p className="text-xs text-muted-foreground">
+                Justify a calculated attainment result, propose an improvement plan once the
+                justification is approved, then track actions through to completion evidence.
+              </p>
+            </div>
+            {subject.courseOutcomes.some((co) => co.justifications.length > 0) ? (
+              <DownloadReportLink href={`/api/reports/improvement/${subject.id}`} label="Download PDF" />
+            ) : null}
           </div>
 
           <ul className="flex flex-col gap-4">

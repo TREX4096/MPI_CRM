@@ -57,6 +57,7 @@ export async function GET(
       return {
         code: po.code,
         directValue: result.directValue?.toString() ?? "—",
+        indirectValue: result.indirectValue?.toString() ?? null,
         finalValue: result.finalValue.toString(),
         approvalState: result.approvalState,
         policyVersionLabel: result.run.attainmentPolicyVersion.versionLabel,

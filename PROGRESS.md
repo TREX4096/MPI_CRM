@@ -897,7 +897,72 @@ resolve a real Programme by code, create the record, confirm a
 re-import of the same admission number would be caught as a
 duplicate — was exercised against the live database, then cleaned up.
 
-Queued next (same "one phase at a time" approach): the remaining PDF
-report templates — course file, semester report, programme report,
-Bloom's distribution analysis, indirect/final attainment reports,
-justification/planning/completion reports (Phase 13).
+## Phase 13 — Remaining Reports — done (partial scope), verified by direct render
+
+The new document's section 25 lists ~24 PDF templates; Phase 7 built 5.
+This phase closes one real regression plus adds the three highest-value
+remaining ones, rather than attempting all ~19:
+
+- **Fixed a Phase 10 follow-on gap**: `OutcomeAttainmentReport` (the PO/PSO
+  attainment PDF) never showed the `indirectValue` column at all — it
+  still said "Final = Direct only where no indirect value exists yet" as
+  if indirect attainment could never be computed, which stopped being
+  true the moment Phase 10 wired real indirect values in. Added an
+  Indirect % column and corrected the formula note; both report routes
+  now pass `indirectValue` through.
+- **Improvement Report** (`/api/reports/improvement/[subjectId]`): one
+  PDF per subject combining every CO's Justification → Proposed Plan →
+  Action → Completion Evidence (Phase 9's data), with each evidence
+  row's verified/pending state — this is the new document's sections
+  21-23 (Justification/Proposed Planning/Completion Report) as a single
+  document rather than three separate ones, since they're always read
+  together (a plan only exists in the context of its justification).
+- **Student Academic Progress Report**
+  (`/api/reports/student-progress/[studentId]`): one subject per row —
+  attendance % and released assessment results — downloadable by the
+  student themselves from `/student`, or by admin-tier/`REPORTS_GENERATE`
+  holders even though no dedicated student-detail admin page exists yet
+  to link it from. Deliberately **not** a true per-student CO-wise
+  breakdown: that would need a new per-student CO attribution calculation
+  this app has never computed anywhere (CO attainment is a cohort-level
+  statistic, not an individual one) — building that specific calculation
+  wasn't asked for distinctly from what's already shown.
+- **Subject Course File** (`/api/reports/course-file/[subjectId]`): the
+  explicit "Course file" item in PLAN.md's own section 37 acceptance
+  checklist — one document combining the subject's CO list, CO-PO
+  mapping, CO-PSO mapping, latest CO attainment, and its offerings, all
+  data this app already had, just never assembled into one PDF before.
+  Available unconditionally from the subject detail page (useful even
+  before any attainment exists) and from the institution-wide `/reports`
+  page.
+
+Deliberately not built this phase — real scope decisions, not
+oversights:
+- **Semester/Programme/Consolidated-Institutional aggregate reports**
+  (the new document's items 19/20/24): these aggregate *across* subjects
+  or across the whole institution, and without an agreed format for what
+  "the semester's OBE report" actually contains beyond "all of the
+  above, concatenated," building one risks presenting a specific layout
+  as MPI's approved format when it isn't (PLAN.md's own rule against
+  silently assuming institutional policy). The Course File + per-PO/PSO
+  reports already give every number these would aggregate; assembling
+  them is a reasonable follow-up once someone confirms what the
+  aggregate should actually look like.
+- **Faculty Academic Report**: no faculty-detail admin page exists yet
+  to anchor it to (same gap noted for students), and its content would
+  mostly restate what the Teacher Portal's own landing page already
+  shows.
+- **Bloom's Taxonomy distribution analysis / Question-wise Marks
+  analysis report**: genuinely new aggregation logic (counting
+  CO/question/assessment records by Bloom level and charting the
+  distribution), not just a new arrangement of existing numbers —
+  sized better as its own follow-up than folded into this phase.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean. All
+four touched/new PDF templates (Improvement, Course File, Student
+Progress, and the corrected Outcome Attainment report) were rendered
+directly through `@react-pdf/renderer`'s `renderToBuffer` with
+representative data and confirmed to produce valid, non-empty PDF bytes
+(`%PDF` header) with no runtime error — the new nested
+View/Text composition in particular was the real risk here, since
+react-pdf throws at render time, not at `next build`.

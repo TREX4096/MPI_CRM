@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "My Academics | MPI ERP" };
 
@@ -62,11 +63,17 @@ export default async function StudentPortalPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">My Academics</h1>
-        <p className="text-sm text-muted-foreground">
-          {student.fullName} · {student.programme.name} · {student.admissionNumber}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">My Academics</h1>
+          <p className="text-sm text-muted-foreground">
+            {student.fullName} · {student.programme.name} · {student.admissionNumber}
+          </p>
+        </div>
+        <DownloadReportLink
+          href={`/api/reports/student-progress/${student.id}`}
+          label="Download progress report"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
