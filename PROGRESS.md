@@ -1001,9 +1001,33 @@ nested shape the pages use, confirm a duplicate day/start-time is
 rejected by the database) was exercised against the live database and
 cleaned up.
 
+## Phase 15 — Login rate limiting — done, verified against the live database
+
+The new document's security section explicitly lists this. Implemented
+as DB-backed (`app/(auth)/login/actions.ts`), not in-memory — an
+in-memory counter resets per Vercel serverless instance and gives no
+real protection, while `AuditLog` is already the append-only event
+store (PLAN.md 24) and Postgres-backed, so it's consistent state
+regardless of which instance handles the next request. Every failed
+sign-in (bad password, or sign-in succeeding but the profile being
+inactive) is now recorded as a `LOGIN_FAILED` audit event with the
+attempted email in `changeSummary`; before attempting a sign-in, the
+action counts `LOGIN_FAILED` events for that email in the last 15
+minutes and refuses with "Too many failed attempts" at 5, without even
+calling Supabase Auth. Scoped per-email, not per-IP — this institution's
+login page has no public signup, so the email itself is already the
+meaningful unit to protect, and there's no `req.ip` cleanly available
+from a Server Action the way there would be in a Route Handler.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean. The
+exact counting/filtering logic was exercised against the live database
+with real `AuditLog` rows — confirmed it does *not* trigger at 4
+failures, *does* trigger at 5, and that a different email's attempts
+don't affect it — then cleaned up.
+
 Still open from the original backlog: Bloom's Taxonomy distribution
 analysis report, semester/programme/institutional aggregate reports,
-login rate-limiting, and documentation artifacts (API docs, install
-guide) — PLAN.md and PROGRESS.md together already cover most of what an
-install/deployment guide would say, so a separate document is lower
-priority than it looks.
+and documentation artifacts (API docs, install guide) — PLAN.md and
+PROGRESS.md together already cover most of what an install/deployment
+guide would say, so a separate document is lower priority than it
+looks.
