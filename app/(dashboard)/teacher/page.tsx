@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { DAY_LABELS } from "@/lib/validations/timetable";
 
 export const metadata = { title: "My Teaching | MPI ERP" };
 
@@ -44,6 +45,19 @@ export default async function TeacherPortalPage() {
     (sum, a) => sum + a.subjectOffering._count.studentEnrollments,
     0,
   );
+
+  const sectionSubjectPairs = faculty.assignments
+    .filter((a) => a.subjectOffering.section)
+    .map((a) => ({ sectionId: a.subjectOffering.section!.id, subjectId: a.subjectOffering.subjectId }));
+
+  const timetableEntries =
+    sectionSubjectPairs.length === 0
+      ? []
+      : await prisma.timetableEntry.findMany({
+          where: { OR: sectionSubjectPairs },
+          include: { subject: { select: { code: true, name: true } }, section: { select: { name: true } } },
+          orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+        });
 
   return (
     <div className="flex flex-col gap-6">
@@ -111,6 +125,33 @@ export default async function TeacherPortalPage() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-lg font-semibold">My Timetable</h2>
+        {timetableEntries.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+            No timetable entries yet.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {timetableEntries.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-center justify-between gap-4 rounded-md border p-3 text-sm"
+              >
+                <span className="font-medium">{DAY_LABELS[entry.dayOfWeek]}</span>
+                <span className="text-muted-foreground">
+                  {entry.startTime}–{entry.endTime}
+                </span>
+                <span>
+                  {entry.subject.code} — {entry.subject.name}
+                </span>
+                <Badge variant="outline">Section {entry.section.name}</Badge>
+              </li>
+            ))}
           </ul>
         )}
       </div>

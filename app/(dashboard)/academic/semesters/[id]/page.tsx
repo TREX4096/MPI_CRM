@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CreateClassSectionDialog } from "@/components/academic/create-class-section-dialog";
+import { ManageTimetableDialog } from "@/components/academic/manage-timetable-dialog";
 import { BackButton } from "@/components/navigation/back-button";
 
 export const metadata = { title: "Semester | MPI ERP" };
@@ -29,7 +30,12 @@ export default async function SemesterDetailPage({
     include: {
       programme: true,
       session: true,
-      classSections: { include: { _count: { select: { enrollments: true } } } },
+      classSections: {
+        include: {
+          _count: { select: { enrollments: true } },
+          timetableEntries: { include: { subject: { select: { code: true } } } },
+        },
+      },
       subjects: true,
     },
   });
@@ -65,6 +71,7 @@ export default async function SemesterDetailPage({
             <TableRow>
               <TableHead>Section</TableHead>
               <TableHead>Enrolled students</TableHead>
+              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -73,6 +80,21 @@ export default async function SemesterDetailPage({
                 <TableCell className="font-medium">{section.name}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {section._count.enrollments}
+                </TableCell>
+                <TableCell>
+                  <ManageTimetableDialog
+                    semesterId={semester.id}
+                    sectionId={section.id}
+                    sectionName={section.name}
+                    subjects={semester.subjects.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
+                    entries={section.timetableEntries.map((e) => ({
+                      id: e.id,
+                      dayOfWeek: e.dayOfWeek,
+                      startTime: e.startTime,
+                      endTime: e.endTime,
+                      subjectCode: e.subject.code,
+                    }))}
+                  />
                 </TableCell>
               </TableRow>
             ))}

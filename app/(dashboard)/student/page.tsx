@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { DAY_LABELS } from "@/lib/validations/timetable";
 
 export const metadata = { title: "My Academics | MPI ERP" };
 
@@ -38,8 +39,9 @@ export default async function StudentPortalPage() {
   }
 
   const offeringIds = student.enrollments.map((e) => e.subjectOfferingId);
+  const sectionIds = [...new Set(student.enrollments.map((e) => e.sectionId).filter((id): id is string => Boolean(id)))];
 
-  const [attendanceRecords, releasedAssessmentsCount] = await Promise.all([
+  const [attendanceRecords, releasedAssessmentsCount, timetableEntries] = await Promise.all([
     prisma.attendanceRecord.findMany({
       where: {
         studentId: student.id,
@@ -49,6 +51,11 @@ export default async function StudentPortalPage() {
     }),
     prisma.studentAssessment.count({
       where: { studentId: student.id, assessment: { status: "APPROVED" } },
+    }),
+    prisma.timetableEntry.findMany({
+      where: { sectionId: { in: sectionIds } },
+      include: { subject: { select: { code: true, name: true } } },
+      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
     }),
   ]);
 
@@ -132,6 +139,32 @@ export default async function StudentPortalPage() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-lg font-semibold">My Timetable</h2>
+        {timetableEntries.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+            No timetable entries yet.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {timetableEntries.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-center justify-between gap-4 rounded-md border p-3 text-sm"
+              >
+                <span className="font-medium">{DAY_LABELS[entry.dayOfWeek]}</span>
+                <span className="text-muted-foreground">
+                  {entry.startTime}–{entry.endTime}
+                </span>
+                <span>
+                  {entry.subject.code} — {entry.subject.name}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </div>

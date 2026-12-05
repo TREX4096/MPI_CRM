@@ -966,3 +966,44 @@ representative data and confirmed to produce valid, non-empty PDF bytes
 (`%PDF` header) with no runtime error — the new nested
 View/Text composition in particular was the real risk here, since
 react-pdf throws at render time, not at `next build`.
+
+## Phase 14 — Dashboard analytics, Timetable — done, verified against the live database and live login
+
+Continuing the backlog after Phase 13.
+
+- **Principal/HOD dashboard analytics**: an institution-wide section on
+  the shared dashboard, gated on `REPORTS_GENERATE` (Principal, HOD,
+  Academic/OBE Admin) — pending approvals (counted off each entity's own
+  status field: `CourseOutcome`, `Justification`, `ImprovementPlan`,
+  `COAttainmentResult`/`POAttainmentResult`/`PSOAttainmentResult`, since
+  that's the real approval mechanism this app has always used, not the
+  unused generic `ApprovalRequest` table), department-wise faculty/student
+  strength, and a programme-wise PO attainment bar chart (added the
+  shadcn chart component, which brought in `recharts` as a real,
+  justified new dependency — the new document explicitly asks for
+  "interactive charts"). Verified with a real login (Super Admin, the
+  credentials already shared in this session) against a production
+  build — Playwright installed temporarily, removed immediately after.
+- **Timetable** (`TimetableEntry` existed in the schema since Phase 0,
+  no UI until now): a "Timetable" dialog per class section on the
+  Semester detail page — add an entry (day, start/end time, subject),
+  remove one, duplicate day+start-time rejected by the existing DB
+  constraint. Read-only "My Timetable" views added to both the Student
+  portal (via their enrollment's section) and Teacher portal (scoped to
+  the specific subject+section pairs they're actually assigned to, not
+  their whole section's timetable — a Faculty member teaching one
+  subject in a section shouldn't see every other subject's slot in that
+  same section as "theirs").
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean. The
+full timetable chain (create a section + entry, re-query with the exact
+nested shape the pages use, confirm a duplicate day/start-time is
+rejected by the database) was exercised against the live database and
+cleaned up.
+
+Still open from the original backlog: Bloom's Taxonomy distribution
+analysis report, semester/programme/institutional aggregate reports,
+login rate-limiting, and documentation artifacts (API docs, install
+guide) — PLAN.md and PROGRESS.md together already cover most of what an
+install/deployment guide would say, so a separate document is lower
+priority than it looks.
