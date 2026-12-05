@@ -1217,3 +1217,19 @@ real Super Admin login against a production build (Playwright installed
 temporarily, removed immediately after) — the real risk here, as with
 Phase 14's dashboard work, is a `groupBy`/aggregation bug that only
 surfaces at request time, not at `next build`.
+
+## Phase 23 — Marks validation: extracted, tested, and a real gap fixed
+
+PLAN.md section 31.1 asks for a unit test on marks validation. The
+question-level Marks Entry action already validated obtained ≤
+maximum inline; extracted it to `lib/validations/marks.ts`
+(`validateMarksObtained`, pure, no behavior change there) with 4 unit
+tests. While doing that, checked every other place marks get entered —
+and `gradeAssignmentSubmission` (Phase 11's simple assignment-grading
+total) had **no upper-bound check at all**, only `marksObtained >= 0`
+via its Zod schema. A real gap, not just a missing test: a Faculty
+member could have entered, say, 500 marks for a 20-mark assignment with
+nothing stopping them. Fixed by validating against the assessment's own
+`maxMarks` using the same extracted function before saving.
+
+Verified: `tsc`, `lint`, `vitest` (19/19), `build` all pass clean.

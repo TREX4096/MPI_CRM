@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/lib/permissions/constants";
 import { assertCanActOnAssessment } from "@/lib/academic/faculty-scope";
 import { createNotification } from "@/lib/notifications/create";
 import { CreateAssignmentFormSchema, GradeAssignmentSubmissionSchema } from "@/lib/validations/assignment";
+import { validateMarksObtained } from "@/lib/validations/marks";
 import type { SimpleFormState } from "../../subjects/[id]/outcomes-actions";
 
 export async function createAssignment(
@@ -69,6 +70,17 @@ export async function gradeAssignmentSubmission(
     marksObtained: formData.get("marksObtained") || undefined,
     feedback: formData.get("feedback") || undefined,
   });
+
+  if (parsed.marksObtained !== undefined) {
+    const assessment = await prisma.assessment.findUniqueOrThrow({
+      where: { id: assessmentId },
+      select: { maxMarks: true },
+    });
+    const result = validateMarksObtained(String(parsed.marksObtained), Number(assessment.maxMarks));
+    if (!result.valid) {
+      throw new Error(result.error);
+    }
+  }
 
   const submission = await prisma.assignmentSubmission.update({
     where: { id: submissionId },

@@ -11,6 +11,7 @@ import {
 } from "@/lib/validations/assessment";
 import type { AssessmentParticipationStatus } from "@/lib/generated/prisma/enums";
 import { assertCanActOnAssessment, assertCanActOnQuestion } from "@/lib/academic/faculty-scope";
+import { validateMarksObtained } from "@/lib/validations/marks";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -228,11 +229,11 @@ export async function saveAssessmentMarks(
 
     for (const [questionId, rawMarks] of Object.entries(row.questionMarks)) {
       if (rawMarks === "") continue;
-      const marks = Number(rawMarks);
       const max = questionMaxById.get(questionId);
       if (max === undefined) continue;
-      if (Number.isNaN(marks) || marks < 0 || marks > max) {
-        throw new Error(`Marks must be between 0 and ${max}.`);
+      const result = validateMarksObtained(rawMarks, max);
+      if (!result.valid) {
+        throw new Error(result.error);
       }
     }
   }
