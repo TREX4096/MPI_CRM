@@ -271,7 +271,8 @@ export default async function ProgrammeDetailPage({
                               </div>
                               <OutcomeStatusActions
                                 status={po.status}
-                                canManage={canManageOutcomes}
+                                canSubmit={canManageOutcomes}
+                                canApprove={canManageOutcomes}
                                 onSubmit={submitProgrammeOutcome.bind(null, po.id)}
                                 onApprove={approveProgrammeOutcome.bind(null, po.id)}
                                 onReject={rejectProgrammeOutcome.bind(null, po.id)}
@@ -307,7 +308,8 @@ export default async function ProgrammeDetailPage({
                               </div>
                               <OutcomeStatusActions
                                 status={pso.status}
-                                canManage={canManageOutcomes}
+                                canSubmit={canManageOutcomes}
+                                canApprove={canManageOutcomes}
                                 onSubmit={submitProgrammeSpecificOutcome.bind(null, pso.id)}
                                 onApprove={approveProgrammeSpecificOutcome.bind(null, pso.id)}
                                 onReject={rejectProgrammeSpecificOutcome.bind(null, pso.id)}

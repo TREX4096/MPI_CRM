@@ -22,13 +22,15 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "outline" | "dest
  */
 export function OutcomeStatusActions({
   status,
-  canManage,
+  canSubmit,
+  canApprove,
   onSubmit,
   onApprove,
   onReject,
 }: {
   status: string;
-  canManage: boolean;
+  canSubmit: boolean;
+  canApprove: boolean;
   onSubmit: () => Promise<void>;
   onApprove: () => Promise<void>;
   onReject: () => Promise<void>;
@@ -40,8 +42,8 @@ export function OutcomeStatusActions({
       try {
         await action();
         toast.success(label);
-      } catch {
-        toast.error("Could not update status.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not update status.");
       }
     });
   }
@@ -49,7 +51,7 @@ export function OutcomeStatusActions({
   return (
     <div className="flex items-center gap-2">
       <Badge variant={STATUS_VARIANT[status] ?? "outline"}>{status}</Badge>
-      {canManage && status === "DRAFT" ? (
+      {canSubmit && status === "DRAFT" ? (
         <Button
           size="sm"
           variant="outline"
@@ -59,7 +61,7 @@ export function OutcomeStatusActions({
           Submit
         </Button>
       ) : null}
-      {canManage && (status === "SUBMITTED" || status === "UNDER_REVIEW") ? (
+      {canApprove && (status === "SUBMITTED" || status === "UNDER_REVIEW") ? (
         <>
           <Button size="sm" disabled={pending} onClick={() => run(onApprove, "Approved.")}>
             Approve

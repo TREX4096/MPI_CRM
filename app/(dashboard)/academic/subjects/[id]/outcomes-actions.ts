@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma/client";
 import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { CourseOutcomeFormSchema, MappingCellSchema } from "@/lib/validations/outcome";
-import { assertCanActOnSubject, assertCanActOnCourseOutcome } from "@/lib/academic/faculty-scope";
+import { assertCanActOnSubject, assertCanActOnCourseOutcome, isAdminTier } from "@/lib/academic/faculty-scope";
 import { createNotification } from "@/lib/notifications/create";
 
 export type SimpleFormState =
@@ -78,6 +78,15 @@ async function transitionCourseOutcome(
 ) {
   const user = await requirePermission(PERMISSIONS.OBE_CO_MANAGE);
   await assertCanActOnCourseOutcome(user, coId);
+
+  // A Faculty member holds OBE_CO_MANAGE and is scoped to their own assigned
+  // subjects -- enough to create/submit a CO, but approving/rejecting one
+  // must come from someone other than its own author (PLAN.md's "Teacher
+  // Creates CO -> HOD/OBE reviewer Approves CO"), not the same Faculty
+  // self-grading their own outcome.
+  if ((action === "approve" || action === "reject") && !isAdminTier(user)) {
+    throw new Error("Only an institutional reviewer can approve or reject a course outcome.");
+  }
 
   const nextStatus: "SUBMITTED" | "APPROVED" | "REJECTED" =
     action === "submit" ? "SUBMITTED" : action === "approve" ? "APPROVED" : "REJECTED";

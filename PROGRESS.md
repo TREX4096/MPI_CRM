@@ -1107,3 +1107,39 @@ beyond what exists, a generic file-upload-anywhere UI, and anything that
 would require inventing or guessing MPI's own institutional policy
 (official syllabi, approved CO/PO definitions, attainment thresholds
 beyond PLAN.md's own labeled illustrative defaults).
+
+## Phase 19 — CO approval self-grading fix — done, verified against the live database
+
+Asked to work back through both master-spec documents' remaining
+sections up to their own "section 32" (PLAN.md's Operational Logging,
+and the second document's Important Development Rules) and flag/fix
+real gaps rather than just new features. This turned up a genuine
+authorization bug, not a missing feature: `transitionCourseOutcome`
+(`app/(dashboard)/academic/subjects/[id]/outcomes-actions.ts`) gated
+submit **and** approve/reject behind the same permission,
+`OBE_CO_MANAGE` — which a plain Faculty member holds. Combined with
+`assertCanActOnCourseOutcome`'s Faculty-assignment scope check (which
+correctly lets a Faculty member act on their *own* assigned subject's
+COs), the actual effect was that a Faculty member could submit their
+own course outcome and then approve it themselves — the opposite of
+PLAN.md's "Teacher Creates CO → HOD/OBE reviewer Approves CO" and both
+documents' explicit approval-workflow sections.
+
+Fixed by requiring `isAdminTier(user)` (already the established
+"manages subjects/outcomes institution-wide" concept from
+`faculty-scope.ts`, used everywhere else to distinguish an institutional
+role from an individual Faculty member) specifically for the
+approve/reject transitions, while submit keeps the existing
+Faculty-assignment-scoped permission. `OutcomeStatusActions` (shared by
+CO/PO/PSO) now takes separate `canSubmit`/`canApprove` props instead of
+one `canManage` — for PO/PSO this is unchanged (`OBE_PO_MANAGE` is
+itself an admin-tier marker, so no analogous self-grading risk exists
+there: a PO/PSO is institution-level by construction, not an individual
+Faculty member's own work).
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
+the live database's actual seeded `FACULTY` role permissions were
+queried directly to confirm a plain Faculty account genuinely fails
+`isAdminTier` (no `academic.subjects.manage` or `obe.po.manage`), so the
+fix closes the loophole for real, not just in the permission constants
+file.

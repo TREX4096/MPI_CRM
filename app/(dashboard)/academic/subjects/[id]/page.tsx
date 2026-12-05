@@ -31,7 +31,7 @@ import {
   setCoPsoMapping,
 } from "./outcomes-actions";
 import { calculateCoAttainment, approveCoAttainmentResult } from "./attainment-actions";
-import { assertCanActOnSubject } from "@/lib/academic/faculty-scope";
+import { assertCanActOnSubject, isAdminTier } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
 import { CreateJustificationDialog } from "@/components/academic/create-justification-dialog";
 import { CreateImprovementPlanDialog } from "@/components/academic/create-improvement-plan-dialog";
@@ -65,6 +65,7 @@ export default async function SubjectDetailPage({
   ]);
   const canManageSubject = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
   const canManageCOs = hasPermission(user, PERMISSIONS.OBE_CO_MANAGE);
+  const canApproveCOs = isAdminTier(user);
   const canManageMapping = hasPermission(user, PERMISSIONS.OBE_MAPPING_MANAGE);
   const canCalculateAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_CALCULATE);
   const canApproveAttainment = hasPermission(user, PERMISSIONS.OBE_ATTAINMENT_APPROVE);
@@ -302,7 +303,8 @@ export default async function SubjectDetailPage({
                     <div className="flex items-center gap-2">
                       <OutcomeStatusActions
                         status={co.status}
-                        canManage={canManageCOs}
+                        canSubmit={canManageCOs}
+                        canApprove={canApproveCOs}
                         onSubmit={submitCourseOutcome.bind(null, co.id)}
                         onApprove={approveCourseOutcome.bind(null, co.id)}
                         onReject={rejectCourseOutcome.bind(null, co.id)}
