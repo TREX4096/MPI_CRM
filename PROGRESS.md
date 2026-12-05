@@ -1041,8 +1041,48 @@ Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
 the template was rendered directly through `renderToBuffer` with
 representative data to confirm valid PDF output.
 
-Still open from the original backlog: semester/programme/institutional
-aggregate reports, and documentation artifacts (API docs, install
-guide) — PLAN.md and PROGRESS.md together already cover most of what an
-install/deployment guide would say, so a separate document is lower
-priority than it looks.
+## Phase 17 — Semester/Programme/Institutional OBE reports — done, verified against the live database
+
+Earlier (Phase 13) these were deliberately deferred over a concern that
+a specific aggregate layout might get presented as MPI's officially
+approved format. Revisiting that: these are **roll-ups of numbers
+already calculated and already individually downloadable** (CO
+attainment, PO/PSO attainment) — nothing here invents a new formula,
+threshold, or institutional policy; it only adds up what each subject's
+or programme's own attainment calculation already produced. That's a
+materially different risk than, say, guessing an attainment threshold,
+so building them is consistent with the project's standing rule, not an
+exception to it.
+
+- **Semester OBE Report** (`/api/reports/semester-obe/[semesterId]`):
+  per-subject average CO achievement (only subjects with at least one
+  calculated CO count toward the semester-wide average — an uncalculated
+  subject is left out, never averaged in as a 0), downloadable from the
+  Semester detail page.
+- **Programme OBE Report** (`/api/reports/programme-obe/[programmeId]`):
+  the latest PO and PSO attainment run (direct/indirect/final, same
+  numbers as the existing per-outcome reports) plus a subject-wise CO
+  attainment roll-up across *every* semester in the programme, not just
+  one — genuinely new aggregation the single-semester and
+  single-outcome reports don't provide. Downloadable from the
+  Programme detail page's Attainment tab.
+- **Consolidated Institutional OBE Report**
+  (`/api/reports/institutional-obe`, no id — one document for the whole
+  institution): every active programme's average PO/PSO final
+  attainment and how many of its subjects have calculated CO attainment
+  at all, so Principal/OBE Coordinator get a one-glance institution-wide
+  picture. Downloadable from the top of the `/reports` page.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean. All
+three templates were rendered directly through `renderToBuffer` with
+representative data (valid PDF output confirmed), and the semester
+report's actual averaging logic — the newest, highest-risk part — was
+exercised against the live database with a real two-subject fixture
+(one calculated at 80%, one not) and confirmed the uncalculated subject
+is correctly excluded from the average rather than counted as zero,
+then cleaned up.
+
+Still open from the original backlog: documentation artifacts (API
+docs, install guide) — PLAN.md and PROGRESS.md together already cover
+most of what an install/deployment guide would say, so a separate
+document is lower priority than it looks.

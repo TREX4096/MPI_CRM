@@ -14,6 +14,7 @@ import {
 import { CreateClassSectionDialog } from "@/components/academic/create-class-section-dialog";
 import { ManageTimetableDialog } from "@/components/academic/manage-timetable-dialog";
 import { BackButton } from "@/components/navigation/back-button";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
 
 export const metadata = { title: "Semester | MPI ERP" };
 
@@ -43,17 +44,20 @@ export default async function SemesterDetailPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <BackButton fallbackHref={`/academic/programmes/${semester.programmeId}`} />
-        <h1 className="mt-1 text-2xl font-semibold">
-          {semester.name ?? `Semester ${semester.number}`}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          <Link href={`/academic/programmes/${semester.programmeId}`} className="hover:underline">
-            {semester.programme.name}
-          </Link>{" "}
-          · {semester.session.name}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <BackButton fallbackHref={`/academic/programmes/${semester.programmeId}`} />
+          <h1 className="mt-1 text-2xl font-semibold">
+            {semester.name ?? `Semester ${semester.number}`}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            <Link href={`/academic/programmes/${semester.programmeId}`} className="hover:underline">
+              {semester.programme.name}
+            </Link>{" "}
+            · {semester.session.name}
+          </p>
+        </div>
+        <DownloadReportLink href={`/api/reports/semester-obe/${semester.id}`} label="Semester OBE Report" />
       </div>
 
       <div className="flex items-center justify-between">

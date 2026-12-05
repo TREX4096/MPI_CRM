@@ -47,13 +47,16 @@ export default async function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <BackButton />
-        <h1 className="mt-1 text-2xl font-semibold">Reports</h1>
-        <p className="text-sm text-muted-foreground">
-          Institution-wide attainment and mapping reports (PLAN.md section 30.7). Marks and
-          attendance reports are available from each assessment/offering&apos;s own page.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <BackButton />
+          <h1 className="mt-1 text-2xl font-semibold">Reports</h1>
+          <p className="text-sm text-muted-foreground">
+            Institution-wide attainment and mapping reports (PLAN.md section 30.7). Marks and
+            attendance reports are available from each assessment/offering&apos;s own page.
+          </p>
+        </div>
+        <DownloadReportLink href="/api/reports/institutional-obe" label="Institutional OBE Report" />
       </div>
 
       <div>

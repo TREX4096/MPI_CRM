@@ -383,6 +383,10 @@ export default async function ProgrammeDetailPage({
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">PO / PSO Direct Attainment</h2>
               <div className="flex gap-2">
+                <DownloadReportLink
+                  href={`/api/reports/programme-obe/${programme.id}`}
+                  label="Programme OBE Report"
+                />
                 {programme.outcomeFrameworkVersions[0]?.programmeOutcomes.some(
                   (po) => po.attainmentResults.length > 0,
                 ) ? (
