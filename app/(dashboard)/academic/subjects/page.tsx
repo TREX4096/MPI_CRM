@@ -20,6 +20,7 @@ import { getAssignedSubjectIds } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
 import { ImportCsvDialog } from "@/components/academic/import-csv-dialog";
 import { importSubjects } from "./import-actions";
+import { importCourseOutcomes } from "./import-co-actions";
 
 export const metadata = { title: "Subjects | MPI ERP" };
 
@@ -30,6 +31,7 @@ export default async function SubjectsPage() {
     PERMISSIONS.OBE_MAPPING_MANAGE,
   ]);
   const canManageSubjects = hasPermission(user, PERMISSIONS.ACADEMIC_SUBJECTS_MANAGE);
+  const canManageCOs = hasPermission(user, PERMISSIONS.OBE_CO_MANAGE);
   const assignedSubjectIds = await getAssignedSubjectIds(user);
 
   const [subjects, programmes, semesters, departments, subjectTypes] = await Promise.all([
@@ -60,27 +62,38 @@ export default async function SubjectsPage() {
             (PLAN.md section 8.5).
           </p>
         </div>
-        {canManageSubjects ? (
-          <div className="flex gap-2">
-            {subjects.length > 0 ? (
+        {canManageSubjects || canManageCOs ? (
+          <div className="flex flex-wrap gap-2">
+            {canManageCOs ? (
+              <ImportCsvDialog
+                label="Import Course Outcomes"
+                templateHref="/api/imports/course-outcomes/template"
+                action={importCourseOutcomes}
+              />
+            ) : null}
+            {canManageSubjects && subjects.length > 0 ? (
               <DownloadReportLink href="/api/exports/subjects" label="Export CSV" />
             ) : null}
-            <ImportCsvDialog
-              label="Import CSV"
-              templateHref="/api/imports/subjects/template"
-              action={importSubjects}
-            />
-            <CreateSubjectTypeDialog />
-            <CreateSubjectDialog
-              programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}
-              semesters={semesters.map((s) => ({
-                id: s.id,
-                programmeId: s.programmeId,
-                label: `${s.programme.name} — ${s.name ?? `Semester ${s.number}`}`,
-              }))}
-              departments={departments.map((d) => ({ id: d.id, name: d.name }))}
-              subjectTypes={subjectTypes.map((t) => ({ id: t.id, name: t.name }))}
-            />
+            {canManageSubjects ? (
+              <ImportCsvDialog
+                label="Import CSV"
+                templateHref="/api/imports/subjects/template"
+                action={importSubjects}
+              />
+            ) : null}
+            {canManageSubjects ? <CreateSubjectTypeDialog /> : null}
+            {canManageSubjects ? (
+              <CreateSubjectDialog
+                programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}
+                semesters={semesters.map((s) => ({
+                  id: s.id,
+                  programmeId: s.programmeId,
+                  label: `${s.programme.name} — ${s.name ?? `Semester ${s.number}`}`,
+                }))}
+                departments={departments.map((d) => ({ id: d.id, name: d.name }))}
+                subjectTypes={subjectTypes.map((t) => ({ id: t.id, name: t.name }))}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>

@@ -1233,3 +1233,39 @@ nothing stopping them. Fixed by validating against the assessment's own
 `maxMarks` using the same extracted function before saving.
 
 Verified: `tsc`, `lint`, `vitest` (19/19), `build` all pass clean.
+
+## Phase 24 — Course Outcome bulk import — done, verified against the live database
+
+CO/PO/PSO import (the new document's section 29) was deliberately
+deferred in Phase 12 over approval-workflow risk: a bulk import
+shouldn't be able to put an unreviewed CO straight into `APPROVED`
+status. Revisiting it for CO specifically: that risk is fully closed by
+one rule — **every imported CO lands as `DRAFT`, regardless of what the
+file says**, exactly like a CO created by hand. It still has to go
+through the same submit → (institutional reviewer) approve cycle
+`transitionCourseOutcome` already enforces (Phase 19's fix included), so
+bulk import can never bypass review.
+
+`importCourseOutcomes` (`app/(dashboard)/academic/subjects/import-co-actions.ts`)
+resolves each row by Programme Code + Subject Code (Subject's own
+uniqueness is scoped to a programme, so Subject Code alone is
+ambiguous), validates the Bloom level against the same enum the
+CO-creation dialog uses, rejects a duplicate CO code for that subject
+(in the file or in the database), and — like every import in this
+project — commits nothing at all if any row fails. Downloadable
+template and the import dialog are on the Subjects list page, gated on
+`OBE_CO_MANAGE`, alongside (not merged with) the existing Subject import
+button, since they're gated on different permissions.
+
+PO/PSO import remains deferred: unlike a CO (which belongs to exactly
+one subject), a PO/PSO belongs to a specific `OutcomeFrameworkVersion`,
+and a programme can have more than one version over time. A CSV import
+would have to either silently pick "the latest version" (which could be
+wrong if the file is meant to start a new version) or ask the file to
+specify a version — not something worth resolving without the person
+actually running this import deciding which it should be.
+
+Verified: `tsc`, `lint`, `vitest` (19/19), `build` all pass clean, and
+the resolution + DRAFT-status guarantee was exercised against the live
+database with a real subject and confirmed the imported row is `DRAFT`,
+then cleaned up.
