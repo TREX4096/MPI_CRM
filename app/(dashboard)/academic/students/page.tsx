@@ -16,6 +16,8 @@ import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleStudentActive, createStudentLogin } from "./actions";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { ImportCsvDialog } from "@/components/academic/import-csv-dialog";
+import { importStudents } from "./import-actions";
 
 export const metadata = { title: "Students | MPI ERP" };
 
@@ -44,6 +46,11 @@ export default async function StudentsPage() {
           {students.length > 0 ? (
             <DownloadReportLink href="/api/exports/students" label="Export CSV" />
           ) : null}
+          <ImportCsvDialog
+            label="Import CSV"
+            templateHref="/api/imports/students/template"
+            action={importStudents}
+          />
           <CreateStudentDialog programmes={programmes.map((p) => ({ id: p.id, name: p.name }))} />
         </div>
       </div>

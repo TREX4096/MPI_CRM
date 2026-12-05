@@ -16,6 +16,8 @@ import { ActiveToggle } from "@/components/academic/active-toggle";
 import { BackButton } from "@/components/navigation/back-button";
 import { toggleFacultyActive, createFacultyLogin } from "./actions";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { ImportCsvDialog } from "@/components/academic/import-csv-dialog";
+import { importFaculty } from "./import-actions";
 
 export const metadata = { title: "Faculty | MPI ERP" };
 
@@ -45,6 +47,11 @@ export default async function FacultyPage() {
           {faculty.length > 0 ? (
             <DownloadReportLink href="/api/exports/faculty" label="Export CSV" />
           ) : null}
+          <ImportCsvDialog
+            label="Import CSV"
+            templateHref="/api/imports/faculty/template"
+            action={importFaculty}
+          />
           <CreateFacultyDialog departments={departments.map((d) => ({ id: d.id, name: d.name }))} />
         </div>
       </div>

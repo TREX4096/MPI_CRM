@@ -18,6 +18,8 @@ import { BackButton } from "@/components/navigation/back-button";
 import { toggleSubjectActive } from "./actions";
 import { getAssignedSubjectIds } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { ImportCsvDialog } from "@/components/academic/import-csv-dialog";
+import { importSubjects } from "./import-actions";
 
 export const metadata = { title: "Subjects | MPI ERP" };
 
@@ -63,6 +65,11 @@ export default async function SubjectsPage() {
             {subjects.length > 0 ? (
               <DownloadReportLink href="/api/exports/subjects" label="Export CSV" />
             ) : null}
+            <ImportCsvDialog
+              label="Import CSV"
+              templateHref="/api/imports/subjects/template"
+              action={importSubjects}
+            />
             <CreateSubjectTypeDialog />
             <CreateSubjectDialog
               programmes={programmes.map((p) => ({ id: p.id, name: p.name }))}

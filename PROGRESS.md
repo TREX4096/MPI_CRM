@@ -848,8 +848,56 @@ pages use) were exercised against the live database and cleaned up.
 Still not click-tested live in a browser, for the same reason as Phases
 9–10: no real subjects/offerings/students exist in production yet.
 
-Queued next (same "one phase at a time" approach): Excel/CSV import for
-the core entities (Phase 12); the remaining PDF report templates —
-course file, semester report, programme report, Bloom's distribution
-analysis, indirect/final attainment reports, justification/planning/
-completion reports (Phase 13).
+## Phase 12 — CSV Import — done, verified against the live database
+
+Per the new document's section 29. Scoped to the three entities that
+already had a matching CSV *export* (Phase 7) and no complex foreign
+relations beyond a single lookup code: Students, Faculty, Subjects.
+CO/PO/PSO/CO-PO-mapping/marks/attendance import is **not** built this
+phase — see "deliberately not built" below.
+
+- **Parser** (`lib/import/csv-parse.ts`): a hand-rolled RFC 4180 reader
+  (quoted fields, embedded commas/newlines, `""` escaping, BOM
+  stripping) — the counterpart to Phase 7's hand-rolled `buildCsv`
+  writer, same reasoning: no library needed for something this small.
+  5 new unit tests.
+- **Validate-then-commit, never partial**: every row is validated first
+  (required columns present; foreign keys — Programme Code, Department
+  Code, Subject Type Code — resolve to a real record; no duplicate
+  admission number/employee code/subject code within the file or
+  against the database). If *any* row fails, **nothing is inserted** and
+  every row's errors are shown together — this is what "never silently
+  discard incorrect records" means in practice: partial success would
+  silently discard the rows that failed, so the import is all-or-nothing
+  instead.
+- **Downloadable templates**: `/api/imports/{students,faculty,subjects}/template`
+  — header row plus one filled example row, gated by the same
+  `*_MANAGE` permission as the import itself.
+- UI: `ImportCsvDialog` (generic across all three) on each list page,
+  next to the existing Export CSV link — template download button, file
+  input, and (on failure) every row's errors listed so the admin can fix
+  the file and retry.
+
+Deliberately not built this phase:
+- CO/PO/PSO/CO-PO mapping import — these already have a purpose-built,
+  validated UI (the mapping matrix, the CO/PO/PSO dialogs) with
+  approval-workflow implications a bulk import would have to replicate
+  (draft status, versioning) to be safe; a bad bulk import here is much
+  higher-stakes than a bad subject list.
+- Marks and Attendance import — both need to resolve a specific
+  student against a specific assessment/session row by row, and marks
+  import additionally needs the "obtained ≤ maximum" validation the new
+  document itself calls out; this is meaningfully more complex than the
+  three entities built here and is a reasonable unit for its own future
+  pass rather than folding in now.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean. The
+full pipeline — parse a CSV with an embedded comma in a quoted field,
+resolve a real Programme by code, create the record, confirm a
+re-import of the same admission number would be caught as a
+duplicate — was exercised against the live database, then cleaned up.
+
+Queued next (same "one phase at a time" approach): the remaining PDF
+report templates — course file, semester report, programme report,
+Bloom's distribution analysis, indirect/final attainment reports,
+justification/planning/completion reports (Phase 13).
