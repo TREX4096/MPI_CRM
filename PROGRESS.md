@@ -1082,7 +1082,28 @@ exercised against the live database with a real two-subject fixture
 is correctly excluded from the average rather than counted as zero,
 then cleaned up.
 
-Still open from the original backlog: documentation artifacts (API
-docs, install guide) — PLAN.md and PROGRESS.md together already cover
-most of what an install/deployment guide would say, so a separate
-document is lower priority than it looks.
+## Phase 18 — Documentation — done
+
+Closes the last open item from the backlog. Two new files:
+
+- `INSTALL.md`: prerequisites, both required env files and exactly which
+  variables go in each, local setup commands, the verification sequence
+  this whole project has been held to every phase (`tsc`/`lint`/
+  `vitest`/`build`, plus the temporary-Playwright pattern for anything
+  runtime-sensitive), and the actual GitHub+Vercel+Supabase deployment
+  steps this project used — including the two real failure modes hit
+  this session (env vars scoped to Preview only; `prisma migrate deploy`
+  not being part of Vercel's own build step).
+- `API.md`: every route under `app/api/` (22 of them) by method, path,
+  and who's allowed to call it — explicitly framed around what this app
+  actually is: a server-rendered app whose real mutation surface is
+  Server Actions, not a callable API, with the HTTP routes being only
+  file downloads/uploads and the health check.
+
+With this, every item from the original backlog (Phases 9 through 18)
+is closed. See each phase's own section above for what was deliberately
+scoped out and why — mainly: lesson plans/question-bank UI polish
+beyond what exists, a generic file-upload-anywhere UI, and anything that
+would require inventing or guessing MPI's own institutional policy
+(official syllabi, approved CO/PO definitions, attainment thresholds
+beyond PLAN.md's own labeled illustrative defaults).
