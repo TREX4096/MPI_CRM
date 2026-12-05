@@ -1184,3 +1184,36 @@ and Assignment sections:
   diverge with no explanation of which one matters for attainment.
 
 Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean.
+
+## Phase 22 — Super/Academic/OBE Admin dashboard sections — done, verified via a live login
+
+PLAN.md section 21 specifies different dashboard content per role; only
+Phase 14's Principal/HOD-oriented section existed. Added the three
+remaining ones, each gated on the permission that actually identifies
+that role tier (not a role-code check, consistent with how the rest of
+the app gates by permission):
+
+- **Super Admin** (`AUDIT_READ`): a System Health indicator (a real
+  `SELECT 1`, not a hardcoded "OK"), Recent Logins, and Recent Audit
+  Events — all genuinely queried, nothing hardcoded (PLAN.md 21's own
+  explicit rule).
+- **Academic Admin** (`ACADEMIC_PROGRAMMES_MANAGE`): programme-wise
+  student counts, and an allocation/coverage summary (faculty with an
+  allocation, subjects with an offering, offerings with attendance
+  marked, offerings with an assessment) — all as "N/total", never
+  silently treating an empty result as 100% or 0%.
+- **OBE Admin** (`OBE_PO_MANAGE` — the same marker `isAdminTier` already
+  uses to mean "institution-wide OBE role," not a single Faculty member
+  who merely holds `OBE_CO_MANAGE` for their own subjects): CO
+  definition/approval/mapping progress, and a "Subjects Below Target"
+  list — average latest CO achievement below the *approved* attainment
+  policy's own Level 2 boundary where one exists, falling back to the
+  illustrative default's boundary (60%) only when no policy is approved
+  yet, and labeled as such.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
+all three sections were confirmed rendering with no runtime error via a
+real Super Admin login against a production build (Playwright installed
+temporarily, removed immediately after) — the real risk here, as with
+Phase 14's dashboard work, is a `groupBy`/aggregation bug that only
+surfaces at request time, not at `next build`.

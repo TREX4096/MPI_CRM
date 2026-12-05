@@ -218,6 +218,295 @@ function InstitutionalOverviewSkeleton() {
   );
 }
 
+/** Super Admin section (PLAN.md 21.1): recent logins, recent audit events, system health. */
+async function RecentActivity() {
+  const [recentLogins, recentAuditEvents, dbHealthy] = await Promise.all([
+    prisma.auditLog.findMany({
+      where: { action: "LOGIN_SUCCESS" },
+      include: { user: { select: { fullName: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.auditLog.findMany({
+      where: { action: { not: "LOGIN_SUCCESS" } },
+      include: { user: { select: { fullName: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.$queryRaw`SELECT 1`
+      .then(() => true)
+      .catch(() => false),
+  ]);
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">System Health</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Badge variant={dbHealthy ? "default" : "destructive"}>
+            Database {dbHealthy ? "Operational" : "Unreachable"}
+          </Badge>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Recent Logins</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          {recentLogins.length === 0 ? (
+            <p className="text-muted-foreground">No logins recorded yet.</p>
+          ) : (
+            recentLogins.map((log) => (
+              <div key={log.id} className="flex items-center justify-between gap-2">
+                <span>{log.user?.fullName ?? "Unknown"}</span>
+                <span className="text-xs text-muted-foreground">
+                  {log.createdAt.toLocaleString()}
+                </span>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Recent Audit Events</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          {recentAuditEvents.length === 0 ? (
+            <p className="text-muted-foreground">No activity recorded yet.</p>
+          ) : (
+            recentAuditEvents.map((log) => (
+              <div key={log.id} className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs">{log.action}</span>
+                <span className="text-xs text-muted-foreground">
+                  {log.user?.fullName ?? "System"}
+                </span>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function RecentActivitySkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-32 w-full" />
+    </div>
+  );
+}
+
+/** Academic Admin section (PLAN.md 21.2). */
+async function AcademicOverview() {
+  const [programmeStudentCounts, faculty, subjects, offerings] = await Promise.all([
+    prisma.programme.findMany({
+      where: { isActive: true },
+      select: { name: true, _count: { select: { students: true } } },
+      orderBy: { name: "asc" },
+    }),
+    prisma.faculty.findMany({
+      where: { isActive: true },
+      select: { _count: { select: { assignments: true } } },
+    }),
+    prisma.subject.findMany({
+      where: { isActive: true },
+      select: { _count: { select: { offerings: true } } },
+    }),
+    prisma.subjectOffering.findMany({
+      select: {
+        _count: { select: { attendanceSessions: true, assessments: true } },
+      },
+    }),
+  ]);
+
+  const facultyWithAllocation = faculty.filter((f) => f._count.assignments > 0).length;
+  const subjectsWithOffering = subjects.filter((s) => s._count.offerings > 0).length;
+  const offeringsWithAttendance = offerings.filter((o) => o._count.attendanceSessions > 0).length;
+  const offeringsWithAssessments = offerings.filter((o) => o._count.assessments > 0).length;
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Programme-wise Students</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          {programmeStudentCounts.length === 0 ? (
+            <p className="text-muted-foreground">No programmes yet.</p>
+          ) : (
+            programmeStudentCounts.map((p) => (
+              <div key={p.name} className="flex items-center justify-between">
+                <span>{p.name}</span>
+                <span className="text-muted-foreground">{p._count.students}</span>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Allocation &amp; Coverage</CardTitle>
+          <CardDescription>Across all active faculty, subjects and offerings.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          <div className="flex items-center justify-between">
+            <span>Faculty with an allocation</span>
+            <span className="text-muted-foreground">
+              {facultyWithAllocation}/{faculty.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Subjects with an offering</span>
+            <span className="text-muted-foreground">
+              {subjectsWithOffering}/{subjects.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Offerings with attendance marked</span>
+            <span className="text-muted-foreground">
+              {offeringsWithAttendance}/{offerings.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Offerings with an assessment</span>
+            <span className="text-muted-foreground">
+              {offeringsWithAssessments}/{offerings.length}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AcademicOverviewSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Skeleton className="h-48 w-full" />
+      <Skeleton className="h-48 w-full" />
+    </div>
+  );
+}
+
+/** OBE Admin section (PLAN.md 21.3): definition/approval/mapping progress, subjects below target. */
+async function ObeProgress() {
+  const [subjects, cos, policy] = await Promise.all([
+    prisma.subject.findMany({
+      where: { isActive: true },
+      select: { _count: { select: { courseOutcomes: true } } },
+    }),
+    prisma.courseOutcome.findMany({
+      select: {
+        status: true,
+        poMappings: { select: { id: true }, take: 1 },
+        psoMappings: { select: { id: true }, take: 1 },
+      },
+    }),
+    prisma.attainmentPolicyVersion.findFirst({
+      where: { status: "APPROVED" },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  const subjectsWithCOs = subjects.filter((s) => s._count.courseOutcomes > 0).length;
+  const approvedCOs = cos.filter((co) => co.status === "APPROVED");
+  const mappedCOs = cos.filter((co) => co.poMappings.length > 0 || co.psoMappings.length > 0);
+
+  const config = policy?.config as { attainmentLevelBoundaries?: { level: number; minPercent: number }[] } | null;
+  const level2Boundary = config?.attainmentLevelBoundaries?.find((b) => b.level === 2)?.minPercent ?? 60;
+
+  const latestCoResults = await prisma.subject.findMany({
+    where: { isActive: true },
+    select: {
+      code: true,
+      name: true,
+      courseOutcomes: {
+        select: { coAttainmentResults: { orderBy: { createdAt: "desc" }, take: 1, select: { achievementPercent: true } } },
+      },
+    },
+  });
+  const subjectsBelowTarget = latestCoResults
+    .map((s) => {
+      const results = s.courseOutcomes.flatMap((co) => co.coAttainmentResults);
+      if (results.length === 0) return null;
+      const avg = results.reduce((sum, r) => sum + Number(r.achievementPercent), 0) / results.length;
+      return avg < level2Boundary ? { code: s.code, name: s.name, avg: avg.toFixed(2) } : null;
+    })
+    .filter((row): row is { code: string; name: string; avg: string } => row !== null);
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">CO Progress</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          <div className="flex items-center justify-between">
+            <span>Subjects with COs defined</span>
+            <span className="text-muted-foreground">
+              {subjectsWithCOs}/{subjects.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>COs approved</span>
+            <span className="text-muted-foreground">
+              {approvedCOs.length}/{cos.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>COs with a PO/PSO mapping</span>
+            <span className="text-muted-foreground">
+              {mappedCOs.length}/{cos.length}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Subjects Below Target</CardTitle>
+          <CardDescription>
+            Average latest CO achievement below {level2Boundary}% (the approved policy&apos;s own
+            Level 2 boundary, or the illustrative default if none is approved yet).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm">
+          {subjectsBelowTarget.length === 0 ? (
+            <p className="text-muted-foreground">None — or no CO attainment calculated yet.</p>
+          ) : (
+            subjectsBelowTarget.map((s) => (
+              <div key={s.code} className="flex items-center justify-between">
+                <span>
+                  {s.code} — {s.name}
+                </span>
+                <Badge variant="destructive">{s.avg}%</Badge>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ObeProgressSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Skeleton className="h-40 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
 /** Mirrors each target page's own requirePermission/requireAnyPermission call -- a link only
  * renders if the viewer would actually get past that page's door (PLAN.md's "no dead buttons"). */
 function canOpen(permissionCodes: Set<string>, required: PermissionCode | PermissionCode[]): boolean {
@@ -287,6 +576,24 @@ export default async function DashboardPage() {
       {permissionCodes.has(PERMISSIONS.REPORTS_GENERATE) ? (
         <Suspense fallback={<InstitutionalOverviewSkeleton />}>
           <InstitutionalOverview />
+        </Suspense>
+      ) : null}
+
+      {permissionCodes.has(PERMISSIONS.AUDIT_READ) ? (
+        <Suspense fallback={<RecentActivitySkeleton />}>
+          <RecentActivity />
+        </Suspense>
+      ) : null}
+
+      {permissionCodes.has(PERMISSIONS.ACADEMIC_PROGRAMMES_MANAGE) ? (
+        <Suspense fallback={<AcademicOverviewSkeleton />}>
+          <AcademicOverview />
+        </Suspense>
+      ) : null}
+
+      {permissionCodes.has(PERMISSIONS.OBE_PO_MANAGE) ? (
+        <Suspense fallback={<ObeProgressSkeleton />}>
+          <ObeProgress />
         </Suspense>
       ) : null}
 
