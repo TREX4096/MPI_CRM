@@ -48,6 +48,8 @@ import {
 } from "./improvement-actions";
 import { UploadStudyMaterialDialog } from "@/components/academic/upload-study-material-dialog";
 import { deleteStudyMaterial } from "./materials-actions";
+import { CreateLessonPlanDialog } from "@/components/academic/create-lesson-plan-dialog";
+import { deleteLessonPlan } from "./lesson-plan-actions";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -126,6 +128,7 @@ export default async function SubjectDetailPage({
         orderBy: [{ code: "asc" }, { version: "desc" }],
       },
       studyMaterials: { orderBy: { createdAt: "desc" } },
+      lessonPlans: { include: { faculty: { select: { fullName: true } } }, orderBy: { createdAt: "desc" } },
     },
   });
   if (!subject) notFound();
@@ -205,6 +208,7 @@ export default async function SubjectDetailPage({
             <TabsTrigger value="improvement">Improvement</TabsTrigger>
           ) : null}
           <TabsTrigger value="materials">Study Materials</TabsTrigger>
+          <TabsTrigger value="lessonPlans">Lesson Plans</TabsTrigger>
         </TabsList>
 
         <TabsContent value="offerings" className="flex flex-col gap-4">
@@ -744,6 +748,46 @@ export default async function SubjectDetailPage({
                         variant="outline"
                         successMessage="Material deleted."
                         onRun={deleteStudyMaterial.bind(null, subject.id, material.id)}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="lessonPlans" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Lesson Plans</h2>
+            {canManageCOs ? <CreateLessonPlanDialog subjectId={subject.id} /> : null}
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Faculty-facing teaching plans — not shown to students.
+          </p>
+
+          {subject.lessonPlans.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No lesson plans yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {subject.lessonPlans.map((plan) => (
+                <li key={plan.id} className="rounded-md border p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">{plan.title}</p>
+                      <p className="text-xs text-muted-foreground">By {plan.faculty.fullName}</p>
+                      {plan.content ? (
+                        <p className="mt-1 text-sm text-muted-foreground">{plan.content}</p>
+                      ) : null}
+                    </div>
+                    {canManageCOs ? (
+                      <RunActionButton
+                        label="Delete"
+                        variant="outline"
+                        successMessage="Lesson plan deleted."
+                        onRun={deleteLessonPlan.bind(null, subject.id, plan.id)}
                       />
                     ) : null}
                   </div>

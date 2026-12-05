@@ -1143,3 +1143,19 @@ queried directly to confirm a plain Faculty account genuinely fails
 `isAdminTier` (no `academic.subjects.manage` or `obe.po.manage`), so the
 fix closes the loophole for real, not just in the permission constants
 file.
+
+## Phase 20 — Lesson Plans — done, verified against the live database
+
+`LessonPlan` has existed in the schema since Phase 0 with no UI (a
+Phase 6 deferral, re-flagged while working back through the Teacher
+Portal section of both documents). Added a "Lesson Plans" tab on the
+subject detail page — Faculty creates a title + optional plan text,
+scoped the same way as Study Materials and Course Outcomes
+(`OBE_CO_MANAGE` + `assertCanActOnSubject`). Deliberately **not** shown
+to students — neither document lists lesson plans among what a student
+sees, only study materials; a lesson plan is the Faculty's own teaching
+plan, not course content to hand out.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
+the create/list/delete chain (including the Faculty-name join the page
+displays) was exercised against the live database and cleaned up.
