@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { calculateCoAchievement, calculateWeightedOutcomeAttainment, calculateFinalAttainment } from "./engine";
+import {
+  calculateCoAchievement,
+  calculateWeightedOutcomeAttainment,
+  calculateFinalAttainment,
+  calculateIndirectAttainment,
+} from "./engine";
 import { ILLUSTRATIVE_DEFAULT_POLICY } from "./policy-defaults";
 
 // Hand-calculated examples matching PLAN.md 14.2/15.1/15.3 so the engine's
@@ -113,5 +118,27 @@ describe("calculateFinalAttainment", () => {
     const result = calculateFinalAttainment(75, null, ILLUSTRATIVE_DEFAULT_POLICY);
     expect(result.finalPercent).toBe(75);
     expect(result.usedIndirect).toBe(false);
+  });
+});
+
+describe("calculateIndirectAttainment", () => {
+  it("normalizes each answer against its own question's scale before averaging", () => {
+    // Q1 on a 1-5 scale, answer 4 -> 80%. Q2 on a 1-10 scale, answer 6 -> 60%.
+    // Average = (80 + 60) / 2 = 70.
+    const result = calculateIndirectAttainment(
+      [
+        { optionValue: 4, maxOptionValueForQuestion: 5 },
+        { optionValue: 6, maxOptionValueForQuestion: 10 },
+      ],
+      2,
+    );
+    expect(result.indirectPercent).toBe(70);
+    expect(result.answerCount).toBe(2);
+  });
+
+  it("returns null, not 0, when there are no rating answers yet", () => {
+    const result = calculateIndirectAttainment([], 2);
+    expect(result.indirectPercent).toBeNull();
+    expect(result.answerCount).toBe(0);
   });
 });

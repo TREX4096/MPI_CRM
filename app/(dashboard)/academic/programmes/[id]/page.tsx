@@ -39,6 +39,8 @@ import {
 } from "./po-attainment-actions";
 import type { AttainmentPolicyConfig } from "@/lib/attainment/types";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { CreateFeedbackFormDialog } from "@/components/academic/create-feedback-form-dialog";
+import { CreateFeedbackQuestionDialog } from "@/components/academic/create-feedback-question-dialog";
 
 export const metadata = { title: "Programme | MPI ERP" };
 
@@ -99,6 +101,17 @@ export default async function ProgrammeDetailPage({
     orderBy: { startDate: "desc" },
   });
 
+  const feedbackForms = await prisma.feedbackForm.findMany({
+    where: { programmeId: id },
+    include: {
+      programmeOutcome: { select: { code: true } },
+      programmeSpecificOutcome: { select: { code: true } },
+      questions: { include: { options: true }, orderBy: { createdAt: "asc" } },
+      _count: { select: { responses: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
   const attainmentPolicy = await prisma.attainmentPolicy.findFirst({
     where: { programmeId: id },
     include: { versions: { orderBy: { createdAt: "desc" } } },
@@ -151,6 +164,9 @@ export default async function ProgrammeDetailPage({
           ) : null}
           {canCalculateAttainment || canApproveAttainment || (attainmentPolicy?.versions.length ?? 0) > 0 ? (
             <TabsTrigger value="attainment">Attainment</TabsTrigger>
+          ) : null}
+          {canManageOutcomes || feedbackForms.length > 0 ? (
+            <TabsTrigger value="feedback">Feedback</TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -436,8 +452,11 @@ export default async function ProgrammeDetailPage({
                                     className="flex items-center justify-between gap-2"
                                   >
                                     <span className="text-xs">
-                                      Direct {result.directValue?.toString() ?? "—"}% · Final{" "}
-                                      {result.finalValue.toString()}% · Policy{" "}
+                                      Direct {result.directValue?.toString() ?? "—"}%
+                                      {result.indirectValue !== null
+                                        ? ` · Indirect ${result.indirectValue.toString()}%`
+                                        : ""}{" "}
+                                      · Final {result.finalValue.toString()}% · Policy{" "}
                                       {result.run.attainmentPolicyVersion.versionLabel}
                                     </span>
                                     <span className="flex items-center gap-1">
@@ -477,6 +496,84 @@ export default async function ProgrammeDetailPage({
               </div>
             )}
           </div>
+        </TabsContent>
+
+        <TabsContent value="feedback" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold">Feedback &amp; Surveys</h2>
+              <p className="text-sm text-muted-foreground">
+                Indirect evidence (PLAN.md section 16) — a form linked to a PO/PSO feeds that
+                outcome&apos;s indirect attainment the next time it&apos;s calculated. Only
+                rating-type answers are used in the calculation.
+              </p>
+            </div>
+            {canManageOutcomes ? (
+              <CreateFeedbackFormDialog
+                programmeId={programme.id}
+                programmeOutcomes={(programme.outcomeFrameworkVersions[0]?.programmeOutcomes ?? []).map(
+                  (po) => ({ id: po.id, code: po.code }),
+                )}
+                programmeSpecificOutcomes={(
+                  programme.outcomeFrameworkVersions[0]?.programmeSpecificOutcomes ?? []
+                ).map((pso) => ({ id: pso.id, code: pso.code }))}
+              />
+            ) : null}
+          </div>
+
+          {feedbackForms.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No feedback forms yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {feedbackForms.map((form) => (
+                <li key={form.id} className="rounded-md border p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">{form.title}</p>
+                      {form.description ? (
+                        <p className="text-xs text-muted-foreground">{form.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {form.programmeOutcome ? (
+                        <Badge variant="outline">PO {form.programmeOutcome.code}</Badge>
+                      ) : form.programmeSpecificOutcome ? (
+                        <Badge variant="outline">PSO {form.programmeSpecificOutcome.code}</Badge>
+                      ) : (
+                        <Badge variant="outline">General</Badge>
+                      )}
+                      <Badge variant="secondary">
+                        {form._count.responses} response{form._count.responses === 1 ? "" : "s"}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 border-t pt-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-muted-foreground">Questions</p>
+                      {canManageOutcomes ? <CreateFeedbackQuestionDialog formId={form.id} /> : null}
+                    </div>
+                    {form.questions.length === 0 ? (
+                      <p className="mt-2 text-xs text-muted-foreground">No questions yet.</p>
+                    ) : (
+                      <ul className="mt-2 flex flex-col gap-1">
+                        {form.questions.map((q) => (
+                          <li key={q.id} className="text-sm">
+                            {q.text}{" "}
+                            <span className="text-xs text-muted-foreground">
+                              ({q.type === "rating" ? `rating 1-${q.options.length}` : "text"})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </TabsContent>
       </Tabs>
     </div>

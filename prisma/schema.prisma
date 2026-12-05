@@ -645,6 +645,7 @@ model ProgrammeOutcome {
   coMappings        COPOMap[]
   attainmentResults POAttainmentResult[]
   justifications    Justification[]
+  feedbackForms     FeedbackForm[]
 
   @@unique([programmeId, frameworkVersionId, code])
 }
@@ -668,6 +669,7 @@ model ProgrammeSpecificOutcome {
   coMappings        COPSOMap[]
   attainmentResults PSOAttainmentResult[]
   justifications    Justification[]
+  feedbackForms     FeedbackForm[]
 
   @@unique([programmeId, frameworkVersionId, code])
 }
@@ -1114,16 +1116,26 @@ model PSOAttainmentResult {
 // Feedback and indirect assessment (PLAN 25.1, section 16)
 // ---------------------------------------------------------------------------
 
+/// `programmeOutcomeId`/`programmeSpecificOutcomeId` are what make a form
+/// usable as *indirect* evidence (PLAN 16, new-doc section 19): at most one
+/// should be set, meaning "this survey's rating questions are evidence
+/// towards this PO/PSO's indirect attainment." A form with neither set is
+/// still a valid survey (general feedback) -- it just never contributes to
+/// an attainment calculation.
 model FeedbackForm {
-  id          String    @id @default(uuid())
-  programmeId String?
-  title       String
-  description String?
-  isAnonymous Boolean   @default(false)
-  opensAt     DateTime?
-  closesAt    DateTime?
+  id                         String    @id @default(uuid())
+  programmeId                String?
+  programmeOutcomeId         String?
+  programmeSpecificOutcomeId String?
+  title                      String
+  description                String?
+  isAnonymous                Boolean   @default(false)
+  opensAt                    DateTime?
+  closesAt                   DateTime?
 
-  programme Programme? @relation(fields: [programmeId], references: [id])
+  programme                Programme?                @relation(fields: [programmeId], references: [id])
+  programmeOutcome         ProgrammeOutcome?         @relation(fields: [programmeOutcomeId], references: [id])
+  programmeSpecificOutcome ProgrammeSpecificOutcome? @relation(fields: [programmeSpecificOutcomeId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -19,6 +19,7 @@ import {
   Presentation,
   BookOpenCheck,
   FileChartColumn,
+  MessageSquare,
 } from "lucide-react";
 import {
   Sidebar,
@@ -52,6 +53,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   teaching: Presentation,
   myAcademics: BookOpenCheck,
   reports: FileChartColumn,
+  feedback: MessageSquare,
 };
 
 export function AppSidebar({

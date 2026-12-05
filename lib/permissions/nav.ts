@@ -23,7 +23,8 @@ export type NavIconName =
   | "usersRound"
   | "teaching"
   | "myAcademics"
-  | "reports";
+  | "reports"
+  | "feedback";
 
 export type NavItem = {
   title: string;

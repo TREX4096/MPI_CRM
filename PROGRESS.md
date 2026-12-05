@@ -727,9 +727,61 @@ than spending a session installing Playwright and hand-building a full
 subject → CO → assessment → attainment fixture chain through the UI
 just to reach this one tab.
 
-Queued next (per the new document's remaining scope, same "one phase at
-a time" approach): indirect attainment via feedback surveys + final
-(direct + indirect) attainment combination (Phase 10); study materials,
+## Phase 10 — Indirect Attainment & Final Attainment — done, verified against the live database
+
+Picking up where Phase 9 left off. Inspecting `lib/attainment/engine.ts`
+found `calculateFinalAttainment` (the direct/indirect weighted
+combination, PLAN.md 15.3) was **already implemented and unit-tested**
+from an earlier phase — but both call sites in
+`po-attainment-actions.ts` passed `null` for the indirect value
+unconditionally, because nothing produced one yet. This phase closes
+that gap:
+
+- **Schema**: `FeedbackForm` gained two nullable FKs,
+  `programmeOutcomeId` and `programmeSpecificOutcomeId` (migration
+  `20261205053312_add_feedback_form_outcome_link`) — at most one set,
+  meaning "this survey's rating answers are indirect evidence for this
+  PO/PSO." A form with neither is still a valid general-feedback survey;
+  it just never feeds an attainment calculation. This was a deliberate,
+  documented modeling simplification (one outcome per form, not
+  per-question) rather than inventing a heavier per-question CO/PO
+  mapping table the actual requirement doesn't need yet.
+- **Engine**: added `calculateIndirectAttainment` (`lib/attainment/engine.ts`)
+  — a pure function that normalizes each rating answer against its own
+  question's scale (so a 1-5 question and a 1-10 question in the same
+  form both contribute fairly) and averages them; returns `null`, not 0,
+  when there are no rating answers yet. Two new unit tests
+  (`engine.test.ts`), 10/10 passing.
+- **Admin UI**: a new "Feedback" tab on the programme detail page
+  (`CreateFeedbackFormDialog`, `CreateFeedbackQuestionDialog`) — create a
+  form, optionally link it to a PO or PSO, add rating (configurable 1-N
+  scale) or free-text questions. Gated on `OBE_PO_MANAGE`, same as the
+  rest of the Outcome Framework tab.
+- **Student UI**: `/student/feedback` (list of open forms for the
+  student's own programme, one-time submission enforced) and
+  `/student/feedback/[id]` (answer and submit) — added to the dynamically
+  built "My Portal" nav group, a new `feedback` icon.
+- **Wiring**: `calculateProgrammeOutcomeAttainment` /
+  `calculateProgrammeSpecificOutcomeAttainment` now fetch every rating
+  answer from every form linked to that PO/PSO, run it through
+  `calculateIndirectAttainment`, and pass the result into
+  `calculateFinalAttainment` instead of a hardcoded `null`. The stored
+  `indirectValue` and the resulting `finalValue` are both now real
+  numbers (not just `directValue` duplicated) whenever at least one
+  rating response exists; the programme page's attainment display now
+  shows Direct/Indirect/Final separately.
+
+Verified: `tsc`, `lint`, `vitest` (10/10), `build` all clean. The full
+data chain (create a PO-linked form → add a rating question with
+options → two student responses at different rating values → re-query
+with the exact shape the calculation code uses) was exercised against
+the live database and matched a hand-calculated expected average
+exactly (two answers at 80% and 100% of their question's scale →
+indirect 90%), then cleaned up. Not re-verified via a live login this
+round, for the same reason as Phase 9: no real programme outcomes or
+survey data exist in production yet to click through.
+
+Queued next (same "one phase at a time" approach): study materials,
 notifications and the teacher-student communication module, including
 file upload (Phase 11); Excel/CSV import for the core entities (Phase
 12); the remaining PDF report templates — course file, semester report,

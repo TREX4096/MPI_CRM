@@ -28,7 +28,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         ? [{ title: "My Teaching", href: "/teacher", icon: "teaching" as const }]
         : []),
       ...(user.studentProfile
-        ? [{ title: "My Academics", href: "/student", icon: "myAcademics" as const }]
+        ? [
+            { title: "My Academics", href: "/student", icon: "myAcademics" as const },
+            { title: "Feedback", href: "/student/feedback", icon: "feedback" as const },
+          ]
         : []),
     ],
   };

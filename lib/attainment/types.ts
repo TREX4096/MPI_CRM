@@ -65,3 +65,16 @@ export interface FinalAttainmentResult {
   finalPercent: number;
   usedIndirect: boolean;
 }
+
+export interface IndirectRatingAnswer {
+  /** The FeedbackOption.value the respondent picked. */
+  optionValue: number;
+  /** The highest value among that question's own options -- the scale to normalize against. */
+  maxOptionValueForQuestion: number;
+}
+
+export interface IndirectAttainmentResult {
+  /** null when there are no rating answers yet -- never fabricated as 0. */
+  indirectPercent: number | null;
+  answerCount: number;
+}

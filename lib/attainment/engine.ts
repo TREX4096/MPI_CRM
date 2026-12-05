@@ -2,6 +2,8 @@ import type {
   AttainmentPolicyConfig,
   CoAchievementResult,
   FinalAttainmentResult,
+  IndirectAttainmentResult,
+  IndirectRatingAnswer,
   OutcomeContribution,
   StudentCoInput,
   WeightedOutcomeResult,
@@ -141,4 +143,27 @@ export function calculateFinalAttainment(
     ),
     usedIndirect: true,
   };
+}
+
+/**
+ * Indirect attainment from a feedback survey's rating-type answers (PLAN.md
+ * section 16 / the new document's section 19). Each answer is normalized
+ * against its own question's rating scale (e.g. a 1-5 scale becomes a
+ * percent of 5) before averaging, so questions on different scales within
+ * the same form don't need a shared scale. Text-type answers carry no
+ * `optionValue` and are never passed in here -- they're qualitative
+ * evidence, not something to average into a number.
+ */
+export function calculateIndirectAttainment(
+  answers: IndirectRatingAnswer[],
+  roundingDecimalPlaces: number,
+): IndirectAttainmentResult {
+  if (answers.length === 0) {
+    return { indirectPercent: null, answerCount: 0 };
+  }
+  const percents = answers.map((a) =>
+    a.maxOptionValueForQuestion > 0 ? (a.optionValue / a.maxOptionValueForQuestion) * 100 : 0,
+  );
+  const average = percents.reduce((sum, p) => sum + p, 0) / percents.length;
+  return { indirectPercent: round(average, roundingDecimalPlaces), answerCount: answers.length };
 }

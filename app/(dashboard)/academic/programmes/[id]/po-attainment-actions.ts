@@ -5,9 +5,50 @@ import { requirePermission } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma/client";
 import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
-import { calculateFinalAttainment, calculateWeightedOutcomeAttainment } from "@/lib/attainment/engine";
+import {
+  calculateFinalAttainment,
+  calculateWeightedOutcomeAttainment,
+  calculateIndirectAttainment,
+} from "@/lib/attainment/engine";
 import { ATTAINMENT_FORMULA_VERSION } from "@/lib/attainment/policy-defaults";
-import type { AttainmentPolicyConfig } from "@/lib/attainment/types";
+import type { AttainmentPolicyConfig, IndirectRatingAnswer } from "@/lib/attainment/types";
+
+/**
+ * Indirect evidence for one PO/PSO: every rating-type answer across every
+ * feedback form linked to it (PLAN.md 16, new-doc section 19). A form with
+ * no linked outcome never contributes -- see FeedbackForm's own doc
+ * comment in schema.prisma.
+ */
+async function getIndirectPercentForOutcome(
+  outcomeField: "programmeOutcomeId" | "programmeSpecificOutcomeId",
+  outcomeId: string,
+  roundingDecimalPlaces: number,
+) {
+  const forms = await prisma.feedbackForm.findMany({
+    where: { [outcomeField]: outcomeId },
+    include: {
+      questions: {
+        where: { type: "rating" },
+        include: { options: true, answers: true },
+      },
+    },
+  });
+
+  const ratingAnswers: IndirectRatingAnswer[] = [];
+  for (const form of forms) {
+    for (const question of form.questions) {
+      const maxOptionValueForQuestion = Math.max(0, ...question.options.map((o) => o.value ?? 0));
+      if (maxOptionValueForQuestion === 0) continue;
+      for (const answer of question.answers) {
+        const option = question.options.find((o) => o.id === answer.optionId);
+        if (option?.value == null) continue;
+        ratingAnswers.push({ optionValue: option.value, maxOptionValueForQuestion });
+      }
+    }
+  }
+
+  return calculateIndirectAttainment(ratingAnswers, roundingDecimalPlaces);
+}
 
 async function getApprovedPolicy(programmeId: string) {
   const policyVersion = await prisma.attainmentPolicyVersion.findFirst({
@@ -72,7 +113,12 @@ export async function calculateProgrammeOutcomeAttainment(programmeId: string) {
     if (contributions.length === 0) continue;
 
     const { value } = calculateWeightedOutcomeAttainment(contributions, config.roundingDecimalPlaces);
-    const { finalPercent } = calculateFinalAttainment(value, null, config);
+    const { indirectPercent } = await getIndirectPercentForOutcome(
+      "programmeOutcomeId",
+      po.id,
+      config.roundingDecimalPlaces,
+    );
+    const { finalPercent } = calculateFinalAttainment(value, indirectPercent, config);
 
     await prisma.pOAttainmentResult.create({
       data: {
@@ -80,6 +126,7 @@ export async function calculateProgrammeOutcomeAttainment(programmeId: string) {
         programmeOutcomeId: po.id,
         programmeId,
         directValue: value,
+        indirectValue: indirectPercent,
         finalValue: finalPercent,
       },
     });
@@ -156,7 +203,12 @@ export async function calculateProgrammeSpecificOutcomeAttainment(programmeId: s
     if (contributions.length === 0) continue;
 
     const { value } = calculateWeightedOutcomeAttainment(contributions, config.roundingDecimalPlaces);
-    const { finalPercent } = calculateFinalAttainment(value, null, config);
+    const { indirectPercent } = await getIndirectPercentForOutcome(
+      "programmeSpecificOutcomeId",
+      pso.id,
+      config.roundingDecimalPlaces,
+    );
+    const { finalPercent } = calculateFinalAttainment(value, indirectPercent, config);
 
     await prisma.pSOAttainmentResult.create({
       data: {
@@ -164,6 +216,7 @@ export async function calculateProgrammeSpecificOutcomeAttainment(programmeId: s
         programmeSpecificOutcomeId: pso.id,
         programmeId,
         directValue: value,
+        indirectValue: indirectPercent,
         finalValue: finalPercent,
       },
     });
