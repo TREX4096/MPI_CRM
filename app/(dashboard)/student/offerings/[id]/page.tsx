@@ -13,6 +13,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BackButton } from "@/components/navigation/back-button";
+import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { SubmitAssignmentDialog } from "@/components/academic/submit-assignment-dialog";
+import { AskQueryDialog } from "@/components/academic/ask-query-dialog";
 
 export const metadata = { title: "My Subject | MPI ERP" };
 
@@ -36,7 +39,7 @@ export default async function StudentOfferingPage({
     include: { subject: true, session: true },
   });
 
-  const [attendanceSessions, releasedAssessments] = await Promise.all([
+  const [attendanceSessions, releasedAssessments, studyMaterials, assignments] = await Promise.all([
     prisma.attendanceSession.findMany({
       where: { subjectOfferingId: id },
       include: {
@@ -55,7 +58,23 @@ export default async function StudentOfferingPage({
       },
       orderBy: { assessmentDate: "desc" },
     }),
+    prisma.studyMaterial.findMany({
+      where: { subjectId: offering.subjectId },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.assignment.findMany({
+      where: { assessment: { subjectOfferingId: id } },
+      include: {
+        submissions: { where: { studentId: student.id } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
+
+  const queries = await prisma.studentQuery.findMany({
+    where: { studentId: student.id, subjectOfferingId: id },
+    orderBy: { createdAt: "desc" },
+  });
 
   const presentCount = attendanceSessions.filter(
     (s) => s.records[0]?.status.countsAsPresent,
@@ -157,6 +176,102 @@ export default async function StudentOfferingPage({
               );
             })}
           </div>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-lg font-semibold">Study Materials</h2>
+        {studyMaterials.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No study materials yet.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {studyMaterials.map((material) => (
+              <li
+                key={material.id}
+                className="flex items-center justify-between gap-4 rounded-md border p-3"
+              >
+                <p className="text-sm font-medium">{material.title}</p>
+                <DownloadReportLink
+                  href={`/api/files/study-material/${material.id}`}
+                  label="Download"
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-2 text-lg font-semibold">Assignments</h2>
+        {assignments.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No assignments yet.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {assignments.map((assignment) => {
+              const submission = assignment.submissions[0];
+              const graded = submission?.marksObtained !== null && submission?.marksObtained !== undefined;
+              return (
+                <li
+                  key={assignment.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-md border p-3"
+                >
+                  <div>
+                    <p className="text-sm font-medium">{assignment.title}</p>
+                    {assignment.dueDate ? (
+                      <p className="text-xs text-muted-foreground">
+                        Due {assignment.dueDate.toLocaleDateString()}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {graded ? (
+                      <Badge variant="default">{submission.marksObtained!.toString()} marks</Badge>
+                    ) : submission ? (
+                      <Badge variant="secondary">Submitted</Badge>
+                    ) : (
+                      <Badge variant="outline">Not submitted</Badge>
+                    )}
+                    {!graded ? (
+                      <SubmitAssignmentDialog
+                        offeringId={id}
+                        assignmentId={assignment.id}
+                        label={submission ? "Resubmit" : "Submit"}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Questions</h2>
+          <AskQueryDialog offeringId={id} />
+        </div>
+        {queries.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No questions asked yet.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {queries.map((query) => (
+              <li key={query.id} className="rounded-md border p-3">
+                <p className="text-sm font-medium">{query.message}</p>
+                {query.response ? (
+                  <p className="mt-1 text-sm text-muted-foreground">Answer: {query.response}</p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">Awaiting a response.</p>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

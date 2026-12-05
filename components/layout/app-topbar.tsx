@@ -26,6 +26,17 @@ import { Button } from "@/components/ui/button";
 import { LogOut } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import type { NavItem } from "@/lib/permissions/nav";
+import { NotificationBell } from "@/components/layout/notification-bell";
+
+type NotificationItem = {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  linkPath: string | null;
+  isRead: boolean;
+  createdAt: string;
+};
 
 function initials(name: string) {
   return name
@@ -41,10 +52,12 @@ export function AppTopbar({
   navItems,
   user,
   roleLabels,
+  notifications,
 }: {
   navItems: NavItem[];
   user: { fullName: string; email: string };
   roleLabels: string[];
+  notifications: NotificationItem[];
 }) {
   const pathname = usePathname();
   const current = navItems
@@ -68,6 +81,7 @@ export function AppTopbar({
       </Breadcrumb>
 
       <div className="ml-auto flex items-center gap-3">
+        <NotificationBell notifications={notifications} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-2" />}>
             <Avatar className="size-7">

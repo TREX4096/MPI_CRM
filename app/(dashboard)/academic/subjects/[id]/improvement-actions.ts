@@ -12,6 +12,7 @@ import {
   CompletionEvidenceFormSchema,
 } from "@/lib/validations/improvement";
 import { assertCanActOnCourseOutcome } from "@/lib/academic/faculty-scope";
+import { createNotification } from "@/lib/notifications/create";
 import type { SimpleFormState } from "./outcomes-actions";
 
 async function getSubjectIdForCourseOutcome(courseOutcomeId: string) {
@@ -101,6 +102,18 @@ async function transitionJustification(id: string, action: "submit" | "approve" 
     entityType: "Justification",
     entityId: id,
   });
+
+  if (justification.facultyUserId !== user.id) {
+    await createNotification({
+      userId: justification.facultyUserId,
+      type: `JUSTIFICATION_${nextStatus}`,
+      title: `Your justification was ${nextStatus.toLowerCase()}`,
+      linkPath: justification.courseOutcomeId
+        ? `/academic/subjects/${await getSubjectIdForCourseOutcome(justification.courseOutcomeId)}`
+        : undefined,
+    });
+  }
+
   if (justification.courseOutcomeId) {
     revalidatePath(`/academic/subjects/${await getSubjectIdForCourseOutcome(justification.courseOutcomeId)}`);
   }

@@ -781,9 +781,75 @@ indirect 90%), then cleaned up. Not re-verified via a live login this
 round, for the same reason as Phase 9: no real programme outcomes or
 survey data exist in production yet to click through.
 
-Queued next (same "one phase at a time" approach): study materials,
-notifications and the teacher-student communication module, including
-file upload (Phase 11); Excel/CSV import for the core entities (Phase
-12); the remaining PDF report templates — course file, semester report,
-programme report, Bloom's distribution analysis, indirect/final
-attainment reports (Phase 13).
+## Phase 11 — Study Materials, Assignments, Notifications & Student Queries — done, verified against the live database and live Supabase Storage
+
+The biggest remaining gap from the new document's section 6/7/20: real
+file storage. `StoredFile` existed in the schema from an earlier phase
+but nothing in the app ever actually uploaded or served a file — this
+phase builds that, then uses it for the two features that need it.
+
+- **Storage** (`lib/storage/files.ts`): a single private Supabase Storage
+  bucket (`institution-files`, created on first use via the service-role
+  client — same admin client already used for Auth user creation).
+  `uploadFile` uploads and records a `StoredFile` row; `getSignedFileUrl`
+  hands out a 60-second signed URL. Access control is never Storage's
+  own RLS — every download route re-checks the requester's actual
+  permission/ownership *before* minting a signed URL, the same
+  defense-in-depth pattern already used everywhere else in this app.
+- **Study Materials**: Faculty upload (subject-scoped, 25MB cap) from a
+  new "Study Materials" tab on the Subject detail page; Students see and
+  download the same list from their offering page. Download route
+  (`/api/files/study-material/[materialId]`) allows admin-tier, the
+  Faculty actually assigned to the subject, or a Student actually
+  enrolled in one of its offerings — nobody else, checked server-side
+  regardless of whether the link leaks.
+- **Assignments**: `Assignment` wraps an existing `Assessment` (adds a
+  due date and opens up file submission) rather than being a parallel
+  object with its own subject/offering — "Enable submissions" on the
+  Assessment detail page's new "Assignment" tab. Students submit a file
+  from their offering page; re-submission is allowed until graded, then
+  locked (mirrors "Lock Final Marks" for the same academic-integrity
+  reason). Faculty grade inline (marks + feedback) from the same tab.
+  Download route mirrors the study-material one: the owning student, the
+  assigned Faculty, or admin-tier.
+- **Notifications**: `Notification` wired into three real events —
+  CO approved/rejected (notifies whoever created it), a Justification
+  approved/rejected (notifies the Faculty author), an assignment graded
+  (notifies the student) — plus a bell in the topbar (unread badge,
+  mark-one/mark-all-read). Deliberately only these three triggers for
+  now: PLAN.md doesn't ask for a generic pub/sub event system, and HOD
+  department-scoping isn't modeled anywhere yet (a pre-existing gap, not
+  new), so a notification can only correctly target a *specific* person
+  it already knows the identity of.
+- **Student Queries** (new-doc section 7, "doubt submission"): a small
+  new model, `StudentQuery` (migration `20261205055833_add_student_query`)
+  — flat question/answer, not a thread, since nothing in either spec
+  asks for back-and-forth messaging. Students ask from their offering
+  page; Faculty answer from a new "Queries" tab on the offering detail
+  page; answering notifies the student.
+
+Deliberately not built this phase:
+- Lesson plans (`LessonPlan` model exists, still no UI) — PLAN.md never
+  lists it as an acceptance-blocking item, and nothing downstream
+  (attainment, reports) depends on it the way study materials now
+  support the already-built student/offering pages.
+- A generic "upload any file to StoredFile from anywhere" UI — every
+  upload path built is purpose-specific (study material, assignment
+  submission) with its own permission/scope check; a generic uploader
+  would need a generic authorization story this app doesn't have.
+
+Verified: `tsc`, `lint`, `vitest` (10/10), `build` all pass clean. The
+Storage layer was exercised for real against the live Supabase
+project — created the bucket, uploaded a file, minted a signed URL,
+downloaded it over HTTPS, confirmed the content round-tripped exactly,
+then deleted both the object and its `StoredFile` row. Notification and
+`StudentQuery` round trips (including the exact nested query shapes the
+pages use) were exercised against the live database and cleaned up.
+Still not click-tested live in a browser, for the same reason as Phases
+9–10: no real subjects/offerings/students exist in production yet.
+
+Queued next (same "one phase at a time" approach): Excel/CSV import for
+the core entities (Phase 12); the remaining PDF report templates —
+course file, semester report, programme report, Bloom's distribution
+analysis, indirect/final attainment reports, justification/planning/
+completion reports (Phase 13).

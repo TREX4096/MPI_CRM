@@ -15,6 +15,9 @@ import { publishAssessment, saveAssessmentMarks } from "./actions";
 import type { AssessmentParticipationStatus } from "@/lib/generated/prisma/enums";
 import { assertCanActOnAssessment } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { CreateAssignmentDialog } from "@/components/academic/create-assignment-dialog";
+import { GradeSubmissionForm } from "@/components/academic/grade-submission-form";
+import { gradeAssignmentSubmission } from "./assignment-actions";
 
 export const metadata = { title: "Assessment | MPI ERP" };
 
@@ -60,6 +63,11 @@ export default async function AssessmentDetailPage({
         orderBy: { code: "asc" },
       },
       studentAssessments: { include: { questionMarks: true } },
+      assignments: {
+        include: {
+          submissions: { include: { student: true, file: true }, orderBy: { submittedAt: "desc" } },
+        },
+      },
     },
   });
   if (!assessment) notFound();
@@ -118,6 +126,7 @@ export default async function AssessmentDetailPage({
         <TabsList>
           <TabsTrigger value="questions">Questions</TabsTrigger>
           <TabsTrigger value="marks">Marks Entry</TabsTrigger>
+          <TabsTrigger value="assignment">Assignment</TabsTrigger>
         </TabsList>
 
         <TabsContent value="questions" className="flex flex-col gap-4">
@@ -212,6 +221,75 @@ export default async function AssessmentDetailPage({
                 You do not have permission to enter marks for this assessment.
               </CardContent>
             </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="assignment" className="flex flex-col gap-4">
+          {assessment.assignments.length === 0 ? (
+            <div className="flex items-center justify-between rounded-lg border border-dashed p-6">
+              <p className="text-sm text-muted-foreground">
+                Not an assignment yet — students can&apos;t submit a file for this assessment.
+              </p>
+              {canManageAssessment ? <CreateAssignmentDialog assessmentId={assessment.id} /> : null}
+            </div>
+          ) : (
+            assessment.assignments.map((assignment) => (
+              <div key={assignment.id} className="flex flex-col gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">{assignment.title}</h2>
+                  {assignment.description ? (
+                    <p className="text-sm text-muted-foreground">{assignment.description}</p>
+                  ) : null}
+                  {assignment.dueDate ? (
+                    <p className="text-xs text-muted-foreground">
+                      Due {assignment.dueDate.toLocaleDateString()}
+                    </p>
+                  ) : null}
+                </div>
+
+                {assignment.submissions.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    No submissions yet.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {assignment.submissions.map((submission) => (
+                      <li
+                        key={submission.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
+                      >
+                        <div>
+                          <p className="text-sm font-medium">{submission.student.fullName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Submitted {submission.submittedAt.toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {submission.file ? (
+                            <DownloadReportLink
+                              href={`/api/files/assignment-submission/${submission.id}`}
+                              label="File"
+                            />
+                          ) : null}
+                          {canEnterMarks ? (
+                            <GradeSubmissionForm
+                              defaultMarks={submission.marksObtained?.toString()}
+                              defaultFeedback={submission.feedback ?? ""}
+                              onGrade={async (formData) => {
+                                "use server";
+                                await gradeAssignmentSubmission(assessment.id, submission.id, formData);
+                              }}
+                            />
+                          ) : submission.marksObtained !== null ? (
+                            <span className="text-sm">{submission.marksObtained.toString()}</span>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))
           )}
         </TabsContent>
       </Tabs>

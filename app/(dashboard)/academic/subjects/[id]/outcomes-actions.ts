@@ -7,6 +7,7 @@ import { recordAuditLog } from "@/lib/logging/audit";
 import { PERMISSIONS } from "@/lib/permissions/constants";
 import { CourseOutcomeFormSchema, MappingCellSchema } from "@/lib/validations/outcome";
 import { assertCanActOnSubject, assertCanActOnCourseOutcome } from "@/lib/academic/faculty-scope";
+import { createNotification } from "@/lib/notifications/create";
 
 export type SimpleFormState =
   | { status: "idle" }
@@ -96,6 +97,15 @@ async function transitionCourseOutcome(
     entityType: "CourseOutcome",
     entityId: co.id,
   });
+
+  if (action !== "submit" && co.createdByUserId !== user.id) {
+    await createNotification({
+      userId: co.createdByUserId,
+      type: `CO_${nextStatus}`,
+      title: `Course outcome ${co.code} was ${nextStatus.toLowerCase()}`,
+      linkPath: `/academic/subjects/${co.subjectId}`,
+    });
+  }
 
   revalidatePath(`/academic/subjects/${co.subjectId}`);
 }

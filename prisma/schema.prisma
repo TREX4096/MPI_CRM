@@ -141,6 +141,7 @@ model UserProfile {
   justificationsAuthored  Justification[]            @relation("JustificationFaculty")
   justificationsReviewed  Justification[]            @relation("JustificationHod")
   improvementActionsOwned ImprovementAction[]        @relation("ImprovementResponsible")
+  queriesResponded        StudentQuery[]              @relation("QueryRespondedBy")
 
   @@index([status])
 }
@@ -467,6 +468,7 @@ model SubjectOffering {
   studentEnrollments StudentEnrollment[]
   assessments        Assessment[]
   attendanceSessions AttendanceSession[]
+  studentQueries     StudentQuery[]
 
   @@unique([subjectId, sessionId, sectionId])
 }
@@ -501,6 +503,7 @@ model Student {
   attendanceRecords     AttendanceRecord[]
   assignmentSubmissions AssignmentSubmission[]
   feedbackResponses     FeedbackResponse[]
+  queries               StudentQuery[]
 
   @@unique([institutionId, admissionNumber])
 }
@@ -1333,6 +1336,29 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([userId, isRead])
+}
+
+/// Doubt/query submission (new-doc section 7): a Student asking a question
+/// against a specific offering, answered once by the Faculty teaching it.
+/// Deliberately a flat question/answer pair, not a full thread -- nothing
+/// in either spec asks for back-and-forth messaging here.
+model StudentQuery {
+  id                String    @id @default(uuid())
+  studentId         String
+  subjectOfferingId String
+  message           String
+  response          String?
+  respondedByUserId String?
+  respondedAt       DateTime?
+
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectOffering SubjectOffering @relation(fields: [subjectOfferingId], references: [id], onDelete: Cascade)
+  respondedBy     UserProfile?    @relation("QueryRespondedBy", fields: [respondedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([subjectOfferingId])
 }
 
 /// Storage metadata mirror for a Supabase Storage object. The actual bytes

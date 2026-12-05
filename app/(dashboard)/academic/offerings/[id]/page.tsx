@@ -17,6 +17,8 @@ import { BackButton } from "@/components/navigation/back-button";
 import { saveAttendanceMarks } from "./attendance-actions";
 import { assertCanActOnOffering } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { RespondQueryForm } from "@/components/academic/respond-query-form";
+import { respondToQuery } from "./query-actions";
 
 export const metadata = { title: "Subject Offering | MPI ERP" };
 
@@ -64,6 +66,7 @@ export default async function OfferingDetailPage({
         include: { category: true, _count: { select: { studentAssessments: true, questions: true } } },
         orderBy: { createdAt: "desc" },
       },
+      studentQueries: { include: { student: true }, orderBy: { createdAt: "desc" } },
     },
   });
   if (!offering) notFound();
@@ -101,6 +104,7 @@ export default async function OfferingDetailPage({
           <TabsTrigger value="roster">Roster</TabsTrigger>
           <TabsTrigger value="attendance">Attendance</TabsTrigger>
           <TabsTrigger value="assessments">Assessments</TabsTrigger>
+          <TabsTrigger value="queries">Queries</TabsTrigger>
         </TabsList>
 
         <TabsContent value="roster" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -280,6 +284,36 @@ export default async function OfferingDetailPage({
                     </div>
                     <Badge variant="secondary">{assessment.status}</Badge>
                   </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="queries" className="flex flex-col gap-4">
+          <h2 className="text-lg font-semibold">Student Questions</h2>
+          {offering.studentQueries.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No questions yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {offering.studentQueries.map((query) => (
+                <li key={query.id} className="rounded-md border p-3">
+                  <p className="text-sm font-medium">{query.student.fullName}</p>
+                  <p className="text-sm text-muted-foreground">{query.message}</p>
+                  {query.response ? (
+                    <p className="mt-1 text-sm">Answered: {query.response}</p>
+                  ) : (
+                    <div className="mt-2">
+                      <RespondQueryForm
+                        onRespond={async (formData) => {
+                          "use server";
+                          await respondToQuery(offering.id, query.id, formData);
+                        }}
+                      />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

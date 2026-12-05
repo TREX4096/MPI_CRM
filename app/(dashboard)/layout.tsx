@@ -3,6 +3,7 @@ import { NAV_GROUPS, filterNavGroups, flattenNavGroups, type NavGroup } from "@/
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppTopbar } from "@/components/layout/app-topbar";
+import { prisma } from "@/lib/prisma/client";
 
 function roleLabel(code: string) {
   return code
@@ -16,6 +17,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await requireUser();
   const permissionCodes = getPermissionCodes(user);
   const roleLabels = [...getRoleCodes(user)].map(roleLabel);
+
+  const notifications = await prisma.notification.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
 
   // "My Teaching" / "My Academics" aren't gated by a permission code --
   // a Student holds none at all (lib/permissions/constants.ts) -- they
@@ -54,6 +61,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
           navItems={flattenNavGroups(navGroups)}
           user={{ fullName: user.fullName, email: user.email }}
           roleLabels={roleLabels}
+          notifications={notifications.map((n) => ({
+            id: n.id,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+            linkPath: n.linkPath,
+            isRead: n.isRead,
+            createdAt: n.createdAt.toISOString(),
+          }))}
         />
         <main className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</main>
       </SidebarInset>

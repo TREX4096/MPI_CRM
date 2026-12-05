@@ -46,6 +46,8 @@ import {
   rejectImprovementPlan,
   approveCompletionEvidence,
 } from "./improvement-actions";
+import { UploadStudyMaterialDialog } from "@/components/academic/upload-study-material-dialog";
+import { deleteStudyMaterial } from "./materials-actions";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -122,6 +124,7 @@ export default async function SubjectDetailPage({
         },
         orderBy: [{ code: "asc" }, { version: "desc" }],
       },
+      studyMaterials: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!subject) notFound();
@@ -197,6 +200,7 @@ export default async function SubjectDetailPage({
           {subject.courseOutcomes.some((co) => co.coAttainmentResults.length > 0) ? (
             <TabsTrigger value="improvement">Improvement</TabsTrigger>
           ) : null}
+          <TabsTrigger value="materials">Study Materials</TabsTrigger>
         </TabsList>
 
         <TabsContent value="offerings" className="flex flex-col gap-4">
@@ -691,6 +695,44 @@ export default async function SubjectDetailPage({
                 </li>
               ))}
           </ul>
+        </TabsContent>
+
+        <TabsContent value="materials" className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Study Materials</h2>
+            {canManageCOs ? <UploadStudyMaterialDialog subjectId={subject.id} /> : null}
+          </div>
+
+          {subject.studyMaterials.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No study materials yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {subject.studyMaterials.map((material) => (
+                <li
+                  key={material.id}
+                  className="flex items-center justify-between gap-4 rounded-md border p-3"
+                >
+                  <p className="text-sm font-medium">{material.title}</p>
+                  <div className="flex items-center gap-2">
+                    <DownloadReportLink
+                      href={`/api/files/study-material/${material.id}`}
+                      label="Download"
+                    />
+                    {canManageCOs ? (
+                      <RunActionButton
+                        label="Delete"
+                        variant="outline"
+                        successMessage="Material deleted."
+                        onRun={deleteStudyMaterial.bind(null, subject.id, material.id)}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </TabsContent>
       </Tabs>
     </div>
