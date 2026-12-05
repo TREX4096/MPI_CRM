@@ -33,6 +33,19 @@ import {
 import { calculateCoAttainment, approveCoAttainmentResult } from "./attainment-actions";
 import { assertCanActOnSubject } from "@/lib/academic/faculty-scope";
 import { DownloadReportLink } from "@/components/academic/download-report-link";
+import { CreateJustificationDialog } from "@/components/academic/create-justification-dialog";
+import { CreateImprovementPlanDialog } from "@/components/academic/create-improvement-plan-dialog";
+import { CreateImprovementActionDialog } from "@/components/academic/create-improvement-action-dialog";
+import { CreateCompletionEvidenceDialog } from "@/components/academic/create-completion-evidence-dialog";
+import {
+  submitJustification,
+  approveJustification,
+  rejectJustification,
+  submitImprovementPlan,
+  approveImprovementPlan,
+  rejectImprovementPlan,
+  approveCompletionEvidence,
+} from "./improvement-actions";
 
 export const metadata = { title: "Subject | MPI ERP" };
 
@@ -87,6 +100,24 @@ export default async function SubjectDetailPage({
             include: { run: { include: { attainmentPolicyVersion: true } } },
             orderBy: { createdAt: "desc" },
             take: 5,
+          },
+          justifications: {
+            include: {
+              faculty: { select: { fullName: true } },
+              hod: { select: { fullName: true } },
+              improvementPlans: {
+                include: {
+                  actions: {
+                    include: {
+                      completionEvidence: { orderBy: { createdAt: "desc" } },
+                    },
+                    orderBy: { createdAt: "asc" },
+                  },
+                },
+                orderBy: { createdAt: "asc" },
+              },
+            },
+            orderBy: { createdAt: "desc" },
           },
         },
         orderBy: [{ code: "asc" }, { version: "desc" }],
@@ -162,6 +193,9 @@ export default async function SubjectDetailPage({
           ) : null}
           {canCalculateAttainment || subject.courseOutcomes.some((co) => co.coAttainmentResults.length > 0) ? (
             <TabsTrigger value="attainment">Attainment</TabsTrigger>
+          ) : null}
+          {subject.courseOutcomes.some((co) => co.coAttainmentResults.length > 0) ? (
+            <TabsTrigger value="improvement">Improvement</TabsTrigger>
           ) : null}
         </TabsList>
 
@@ -414,6 +448,249 @@ export default async function SubjectDetailPage({
                 ))}
             </ul>
           )}
+        </TabsContent>
+
+        <TabsContent value="improvement" className="flex flex-col gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Justification &amp; Improvement</h2>
+            <p className="text-xs text-muted-foreground">
+              Justify a calculated attainment result, propose an improvement plan once the
+              justification is approved, then track actions through to completion evidence.
+            </p>
+          </div>
+
+          <ul className="flex flex-col gap-4">
+            {subject.courseOutcomes
+              .filter((co) => co.coAttainmentResults.length > 0)
+              .map((co) => (
+                <li key={co.id} className="rounded-md border p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">
+                        {co.code}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          — latest: {co.coAttainmentResults[0].achievementPercent.toString()}% ·
+                          Level {co.coAttainmentResults[0].attainmentLevel}
+                        </span>
+                      </p>
+                    </div>
+                    {canManageCOs ? <CreateJustificationDialog courseOutcomeId={co.id} /> : null}
+                  </div>
+
+                  {co.justifications.length === 0 ? (
+                    <p className="mt-2 text-xs text-muted-foreground">No justification yet.</p>
+                  ) : (
+                    <ul className="mt-3 flex flex-col gap-3">
+                      {co.justifications.map((j) => (
+                        <li key={j.id} className="rounded border p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm">{j.observation}</p>
+                              {j.reason ? (
+                                <p className="text-xs text-muted-foreground">Reason: {j.reason}</p>
+                              ) : null}
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                By {j.faculty.fullName}
+                                {j.hod ? ` · reviewed by ${j.hod.fullName}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant={
+                                  j.status === "APPROVED"
+                                    ? "default"
+                                    : j.status === "REJECTED"
+                                      ? "destructive"
+                                      : "secondary"
+                                }
+                              >
+                                {j.status}
+                              </Badge>
+                              {canManageCOs && j.status === "DRAFT" ? (
+                                <RunActionButton
+                                  label="Submit"
+                                  variant="outline"
+                                  successMessage="Submitted for HOD review."
+                                  onRun={submitJustification.bind(null, j.id)}
+                                />
+                              ) : null}
+                              {canApproveAttainment && j.status === "SUBMITTED" ? (
+                                <>
+                                  <RunActionButton
+                                    label="Approve"
+                                    successMessage="Justification approved."
+                                    onRun={approveJustification.bind(null, j.id)}
+                                  />
+                                  <RunActionButton
+                                    label="Reject"
+                                    variant="outline"
+                                    successMessage="Justification rejected."
+                                    onRun={rejectJustification.bind(null, j.id)}
+                                  />
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {j.status === "APPROVED" ? (
+                            <div className="mt-3 border-t pt-3">
+                              <div className="flex items-center justify-between">
+                                <p className="text-xs font-medium text-muted-foreground">
+                                  Proposed improvement plans
+                                </p>
+                                {canManageCOs ? (
+                                  <CreateImprovementPlanDialog justificationId={j.id} />
+                                ) : null}
+                              </div>
+
+                              {j.improvementPlans.length === 0 ? (
+                                <p className="mt-2 text-xs text-muted-foreground">No plan yet.</p>
+                              ) : (
+                                <ul className="mt-2 flex flex-col gap-2">
+                                  {j.improvementPlans.map((plan) => (
+                                    <li key={plan.id} className="rounded border p-2">
+                                      <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                          <p className="text-sm font-medium">{plan.objective}</p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {plan.proposedAction}
+                                          </p>
+                                          {plan.targetDate ? (
+                                            <p className="text-xs text-muted-foreground">
+                                              Target: {plan.targetDate.toLocaleDateString()}
+                                            </p>
+                                          ) : null}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                          <Badge
+                                            variant={
+                                              plan.status === "APPROVED"
+                                                ? "default"
+                                                : plan.status === "REJECTED"
+                                                  ? "destructive"
+                                                  : "secondary"
+                                            }
+                                          >
+                                            {plan.status}
+                                          </Badge>
+                                          {canManageCOs && plan.status === "DRAFT" ? (
+                                            <RunActionButton
+                                              label="Submit"
+                                              variant="outline"
+                                              successMessage="Submitted for HOD review."
+                                              onRun={submitImprovementPlan.bind(null, plan.id)}
+                                            />
+                                          ) : null}
+                                          {canApproveAttainment && plan.status === "SUBMITTED" ? (
+                                            <>
+                                              <RunActionButton
+                                                label="Approve"
+                                                successMessage="Plan approved."
+                                                onRun={approveImprovementPlan.bind(null, plan.id)}
+                                              />
+                                              <RunActionButton
+                                                label="Reject"
+                                                variant="outline"
+                                                successMessage="Plan rejected."
+                                                onRun={rejectImprovementPlan.bind(null, plan.id)}
+                                              />
+                                            </>
+                                          ) : null}
+                                        </div>
+                                      </div>
+
+                                      {plan.status === "APPROVED" ? (
+                                        <div className="mt-2 border-t pt-2">
+                                          <div className="flex items-center justify-between">
+                                            <p className="text-xs font-medium text-muted-foreground">
+                                              Actions
+                                            </p>
+                                            {canManageCOs ? (
+                                              <CreateImprovementActionDialog
+                                                improvementPlanId={plan.id}
+                                              />
+                                            ) : null}
+                                          </div>
+
+                                          {plan.actions.length === 0 ? (
+                                            <p className="mt-2 text-xs text-muted-foreground">
+                                              No action yet.
+                                            </p>
+                                          ) : (
+                                            <ul className="mt-2 flex flex-col gap-2">
+                                              {plan.actions.map((act) => (
+                                                <li key={act.id} className="rounded border p-2">
+                                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                                    <p className="text-sm">{act.description}</p>
+                                                    {canManageCOs ? (
+                                                      <CreateCompletionEvidenceDialog
+                                                        improvementActionId={act.id}
+                                                      />
+                                                    ) : null}
+                                                  </div>
+
+                                                  {act.completionEvidence.length === 0 ? (
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                      No completion evidence yet.
+                                                    </p>
+                                                  ) : (
+                                                    <ul className="mt-2 flex flex-col gap-1">
+                                                      {act.completionEvidence.map((ev) => (
+                                                        <li
+                                                          key={ev.id}
+                                                          className="flex flex-wrap items-start justify-between gap-2 rounded bg-muted/40 p-2 text-xs"
+                                                        >
+                                                          <div>
+                                                            <p>{ev.actionTaken}</p>
+                                                            {ev.outcomeObservation ? (
+                                                              <p className="text-muted-foreground">
+                                                                Outcome: {ev.outcomeObservation}
+                                                              </p>
+                                                            ) : null}
+                                                          </div>
+                                                          <div className="flex items-center gap-2">
+                                                            <Badge
+                                                              variant={
+                                                                ev.hodApproved ? "default" : "secondary"
+                                                              }
+                                                            >
+                                                              {ev.hodApproved ? "Verified" : "Pending"}
+                                                            </Badge>
+                                                            {canApproveAttainment && !ev.hodApproved ? (
+                                                              <RunActionButton
+                                                                label="Verify"
+                                                                size="sm"
+                                                                successMessage="Completion verified."
+                                                                onRun={approveCompletionEvidence.bind(
+                                                                  null,
+                                                                  ev.id,
+                                                                )}
+                                                              />
+                                                            ) : null}
+                                                          </div>
+                                                        </li>
+                                                      ))}
+                                                    </ul>
+                                                  )}
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          )}
+                                        </div>
+                                      ) : null}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+          </ul>
         </TabsContent>
       </Tabs>
     </div>

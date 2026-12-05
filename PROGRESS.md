@@ -645,3 +645,93 @@ that's the shared `Table` component's existing `overflow-x-auto`
 wrapper, identical to every other table in the app, just not visible in a
 `fullPage` screenshot (which doesn't capture content scrolled off inside
 an inner scroll container).
+
+## Phase 9 — Justification, Proposed Planning & Completion Report — done, verified against the live database
+
+A second master-spec document (closely related to PLAN.md, same roles
+and OBE model, but written against PHP/Laravel/MySQL) was reviewed
+against this project. Project owner's decision: keep the current Next.js
++ Prisma + Supabase stack; treat that document as additional feature
+detail for the same product, not a rewrite. Comparing it against
+`schema.prisma` found that almost everything it asks for at the database
+level already exists (`BloomLevel`, `ClassSection`, `TimetableEntry`,
+`StudyMaterial`, `LessonPlan`, the `FeedbackForm`/Question/Option/
+Response/Answer survey models, `Justification`/`ImprovementPlan`/
+`ImprovementAction`/`CompletionEvidence`, and the generic
+`ApprovalRequest`/`ApprovalEvent` tables) — the actual gap is UI and
+business logic, built phase by phase from here rather than all at once.
+
+Two things turned out to already be done, on inspection:
+- **Bloom's Taxonomy tagging** — `CourseOutcome` and `Question` already
+  have a `bloomLevel` field, already exposed as a select in
+  `CreateCourseOutcomeDialog` and `CreateQuestionDialog`, already shown as
+  a badge on the subject page. No work needed.
+- A full question-wise CO mapping UI (section 14 of the new document) —
+  `QuestionOutcomeMapping` already exists and is wired through the
+  question bank built in an earlier phase.
+
+Built this phase: the Justification → Proposed Planning → Completion
+Report workflow (PLAN.md section 17 acceptance items, and sections
+21-23 of the new document), as a new "Improvement" tab on the subject
+detail page, scoped to course outcomes that have at least one calculated
+attainment result:
+- **Justification** (`lib/validations/improvement.ts`,
+  `app/(dashboard)/academic/subjects/[id]/improvement-actions.ts`):
+  Faculty records an observation (+ optional reason) against a CO's
+  attainment result, submits it, and an HOD-tier user (anyone holding
+  `OBE_ATTAINMENT_APPROVE`) approves or rejects it. Deliberately did not
+  invent a separate numeric "target attainment" field to diff against —
+  none exists in the schema or the approved attainment policy, and
+  PLAN.md's own rule against inventing institutional data applies here;
+  the achievement percentage and attainment level are shown alongside
+  the observation for context, and the human writes the comparison.
+- **Proposed Planning** (`ImprovementPlan`): only creatable once its
+  parent Justification is `APPROVED`; same submit → HOD approve/reject
+  cycle.
+- **Actions and Completion Report** (`ImprovementAction` /
+  `CompletionEvidence`): an action is only creatable once its plan is
+  `APPROVED`; completion evidence (action taken, implementation date,
+  outcome observed) is recorded against an action and verified by an
+  HOD-tier user (`hodApproved` + `approvedAt`). `ImprovementAction`'s own
+  `status` field is left at its schema default and unused by this UI —
+  neither PLAN.md nor the new document asks for a *separate* per-action
+  review step on top of the plan-level approval and the completion
+  evidence's own HOD verification, so adding one would be an invented
+  requirement, not a real gap.
+- File-upload evidence (`CompletionEvidence.fileId`, `StoredFile`) is
+  **not** wired yet — there is no Supabase Storage upload UI anywhere in
+  this app yet (study materials have the same gap, noted in Phase 6).
+  That belongs in a dedicated Phase 11 alongside study materials, not
+  bolted onto this workflow alone.
+
+No new permission codes were added — creation/submission reuses
+`OBE_CO_MANAGE` (+ `assertCanActOnCourseOutcome` scoping, so Faculty can
+only justify COs they're assigned to) and approval reuses
+`OBE_ATTAINMENT_APPROVE`, consistent with how CO approval itself already
+works in this codebase.
+
+Verified: `npx tsc --noEmit`, `npm run lint`, `npx vitest run` (8/8),
+`npm run build` all pass clean. The full chain (create Justification →
+submit → approve → create Plan → approve → create Action → record
+Completion Evidence → verify) was exercised against the live database
+with a temporary script using the exact nested Prisma `include` shape
+the page itself queries, then cleaned up — confirmed working end to end.
+**Not** verified via a live browser click-through: the production
+database currently has zero subjects/course outcomes/attainment results
+(no real institutional data has been entered yet), so there is nothing
+real to click through for this feature specifically. The new dialog
+components are structurally identical to `CreateCourseOutcomeDialog`
+(already live-browser-tested in an earlier phase) — same primitives, no
+new Base UI patterns — which is why this was judged safe to skip rather
+than spending a session installing Playwright and hand-building a full
+subject → CO → assessment → attainment fixture chain through the UI
+just to reach this one tab.
+
+Queued next (per the new document's remaining scope, same "one phase at
+a time" approach): indirect attainment via feedback surveys + final
+(direct + indirect) attainment combination (Phase 10); study materials,
+notifications and the teacher-student communication module, including
+file upload (Phase 11); Excel/CSV import for the core entities (Phase
+12); the remaining PDF report templates — course file, semester report,
+programme report, Bloom's distribution analysis, indirect/final
+attainment reports (Phase 13).
