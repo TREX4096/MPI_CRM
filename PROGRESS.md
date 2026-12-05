@@ -1269,3 +1269,20 @@ Verified: `tsc`, `lint`, `vitest` (19/19), `build` all pass clean, and
 the resolution + DRAFT-status guarantee was exercised against the live
 database with a real subject and confirmed the imported row is `DRAFT`,
 then cleaned up.
+
+## Phase 25 — Testing strategy documentation — done
+
+Closes PLAN.md section 31 (and the second document's own testing
+expectations) with `TESTING.md`: what's unit-tested and committed (19
+tests across the attainment engine, CSV parser, and marks validation),
+and — for integration/E2E/UI testing — an honest account of why those
+aren't *persisted, committed* suites in this codebase (Server Actions
+need a real request context Vitest can't construct without becoming an
+E2E test anyway; Playwright as a permanent dependency taxes every single
+deploy's build step for a tool only a developer deliberately runs) and
+exactly what stood in for them instead: the temporary-script-against-the-
+live-database pattern and the temporary-Playwright-against-a-production-
+build pattern used every phase this session, including the exact commands
+to reproduce either on demand. This is the same reasoning already applied
+throughout — see Phase 8's note on this, and the UX audit between Phases
+8 and 9.
