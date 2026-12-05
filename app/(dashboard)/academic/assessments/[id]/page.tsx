@@ -225,6 +225,11 @@ export default async function AssessmentDetailPage({
         </TabsContent>
 
         <TabsContent value="assignment" className="flex flex-col gap-4">
+          <p className="-mb-2 text-xs text-muted-foreground">
+            The marks recorded here are a simple per-student total for tracking submissions. For
+            this assignment&apos;s marks to count toward CO attainment, map its questions to COs
+            (Questions tab) and enter marks there (Marks Entry tab) instead.
+          </p>
           {assessment.assignments.length === 0 ? (
             <div className="flex items-center justify-between rounded-lg border border-dashed p-6">
               <p className="text-sm text-muted-foreground">
@@ -262,6 +267,11 @@ export default async function AssessmentDetailPage({
                           <p className="text-sm font-medium">{submission.student.fullName}</p>
                           <p className="text-xs text-muted-foreground">
                             Submitted {submission.submittedAt.toLocaleString()}
+                            {assignment.dueDate && submission.submittedAt > assignment.dueDate ? (
+                              <Badge variant="destructive" className="ml-2">
+                                Late
+                              </Badge>
+                            ) : null}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">

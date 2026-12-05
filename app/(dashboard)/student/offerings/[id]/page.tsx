@@ -214,6 +214,9 @@ export default async function StudentOfferingPage({
             {assignments.map((assignment) => {
               const submission = assignment.submissions[0];
               const graded = submission?.marksObtained !== null && submission?.marksObtained !== undefined;
+              const late = Boolean(
+                submission && assignment.dueDate && submission.submittedAt > assignment.dueDate,
+              );
               return (
                 <li
                   key={assignment.id}
@@ -235,6 +238,7 @@ export default async function StudentOfferingPage({
                     ) : (
                       <Badge variant="outline">Not submitted</Badge>
                     )}
+                    {late ? <Badge variant="destructive">Late</Badge> : null}
                     {!graded ? (
                       <SubmitAssignmentDialog
                         offeringId={id}

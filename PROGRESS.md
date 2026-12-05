@@ -1159,3 +1159,28 @@ plan, not course content to hand out.
 Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean, and
 the create/list/delete chain (including the Faculty-name join the page
 displays) was exercised against the live database and cleaned up.
+
+## Phase 21 — Late-submission badge, assignment-vs-CO-attainment clarity — done
+
+Two small fixes while working through the second document's Evaluation
+and Assignment sections:
+
+- A "Late" badge wherever an assignment submission is shown (Faculty's
+  Assignment tab, Student's own offering page), comparing
+  `submittedAt` against the assignment's `dueDate` — both existed
+  already; this was just never surfaced.
+- Found a real ambiguity, not a missing feature: an Assignment's
+  `marksObtained` (Phase 11, a simple per-student total for tracking
+  submissions) and the question-level Marks Entry system (built earlier,
+  the one that actually feeds CO attainment through
+  `QuestionOutcomeMapping`/`StudentQuestionMark`) are two separate,
+  disconnected numbers for the same assessment. Rather than merging them
+  (real risk to the already-verified attainment pipeline for a cosmetic
+  unification), added an explicit note on the Assignment tab: map
+  questions to COs and grade through Marks Entry if this assignment's
+  marks should count toward CO/PO attainment — the Assignment tab's own
+  number is submission tracking only. This is the honest fix: making the
+  distinction visible beats quietly leaving two numbers that can
+  diverge with no explanation of which one matters for attainment.
+
+Verified: `tsc`, `lint`, `vitest` (15/15), `build` all pass clean.
