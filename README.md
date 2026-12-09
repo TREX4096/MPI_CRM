@@ -15,7 +15,8 @@ for certified records and professional legal advice.
 - Supabase (Postgres + Auth + Storage), accessed only through RLS-respecting
   clients — this codebase never uses the `service_role` key in a request path
 - Zod validation on every server action
-- Vitest (unit) + Playwright (end-to-end, requires a real Supabase project)
+- Node's built-in test runner via `tsx` (unit) + Playwright (end-to-end,
+  requires a real Supabase project)
 
 ## Architecture
 
@@ -118,9 +119,12 @@ replacement for it).
 ```bash
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm run test        # vitest unit tests (pure logic: area units, ownership
-                     # fractions, document sniffing, i18n parity — none
-                     # need a database)
+npm run test        # node:test (via tsx) unit tests (pure logic: area
+                     # units, ownership fractions, document sniffing,
+                     # i18n parity — none need a database). Vitest/Vite
+                     # are intentionally not used here: their bundler's
+                     # native binaries (Rollup/Rolldown) were blocked by
+                     # this machine's Windows Application Control policy.
 npm run test:e2e    # playwright; needs PLAYWRIGHT_BASE_URL + E2E_OWNER_EMAIL
                      # / E2E_OWNER_PASSWORD against a real Supabase project
 ```
